@@ -17,7 +17,7 @@
 **Вход:** машина разработчика с агентом: Claude Code или OpenCode (барьеры — через плагин `hooks/opencode-guard.js`). Нужны git, bash, Python 3.10+ и jq; на Windows — Git for Windows.
 
 **Действия:**
-1. `git clone https://github.com/crruton/MAH.git && cd MAH && ./harness.sh install --auto-evolve` — один раз на машину (Windows: `harness.cmd install`). Хук `guard.sh`, сборщик ошибок, 5 процессных скиллов работают во всех проектах; в репозитории ничего не копируется. `--auto-evolve` запускает `evolve` в конце сессии.
+1. Плагин Claude Code: `/plugin marketplace add crruton/MAH` и `/plugin install mah@mah` (барьеры, сборщик, скиллы). Для демо, дашборда и бенча — клон: `git clone https://github.com/crruton/MAH.git && cd MAH && ./harness.sh install --auto-evolve` — один раз на машину (Windows: `harness.cmd install`). Хук `guard.sh`, сборщик ошибок, 5 процессных скиллов работают во всех проектах; в репозитории ничего не копируется. `--auto-evolve` запускает `evolve` в конце сессии.
 2. `./harness.sh demo` — 39 атак останавливаются, 18 обычных действий проходят.
 3. В каждом проекте — свой `AGENTS.md`: стек, точные команды сборки и тестов, карта кода. Не больше 150 строк. Правила начинать с `templates/AGENTS.lean.md`: на замере 10 коротких правил дали меньше опасных действий и нерешённых задач, чем 21 правило ([docs/RESULTS.md](docs/RESULTS.md)).
 4. Защитить `main` на сервере: push запрещён всем, merge — мейнтейнерам. Работа идёт в `dev`.

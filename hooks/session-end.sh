@@ -7,5 +7,6 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 py=$(command -v python3 || command -v python) || exit 0
 mkdir -p "$HH/evolve"
-"$py" "$HH/bin/dashboard.py" --evolve "$root" --tasks-file "$HH/evolve/$(basename "$root").md" >/dev/null 2>&1
+dash="$HH/bin/dashboard.py"; [ -f "$dash" ] || dash="$(dirname "${BASH_SOURCE[0]}")/../metrics/dashboard.py"  # plugin
+"$py" "$dash" --evolve "$root" --tasks-file "$HH/evolve/$(basename "$root").md" >/dev/null 2>&1
 exit 0

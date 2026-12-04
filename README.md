@@ -39,18 +39,29 @@
 
 ## Быстрый старт
 
+**Плагин Claude Code — одна команда, без клона.** Барьеры `guard.sh` (B04–B06, B28–B33, B38–B41), сборщик упавших вызовов и 5 процессных скиллов, ~170 токенов в сессии:
+
+```
+/plugin marketplace add crruton/MAH
+/plugin install mah@mah
+```
+
+В Claude Code 2.1.275 и новее — в один шаг: `/plugin install mah --marketplace crruton/MAH`. Удалить: `/plugin uninstall mah`. Нужны bash (на Windows — Git for Windows) и Python 3.10+; `jq` ускоряет хук примерно вдвое.
+
+**Клон — полный набор:** демо атак, дашборд, бенч, Harness², проектный режим с гейтами CI. Не ставьте плагин и `install` одновременно: каждый вызов пройдёт через барьеры дважды (`doctor` предупредит).
+
 ```bash
 git clone https://github.com/crruton/MAH.git
 cd MAH
-./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows и jq)
+./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows; jq — по желанию)
 ./harness.sh demo                     # 39 атак должны остановиться, 18 обычных действий — пройти
 ./harness.sh dashboard                # становится ли агент лучше: ~/.claude/harness/dashboard.html
 python tests/test_bench.py            # бенч и шаг Harness² без модели и без денег
-./harness.sh bench run --reps 3       # A/B на модели: 46 задач × 2 варианта × 3 повтора, ~130 ₽
-./harness.sh h2 auto                  # шаг Harness² + gate: прогоны ~17 ₽ + вызовы улучшателя
+./harness.sh bench run --reps 3       # A/B на модели со своим ключом: 46 задач × 2 варианта × 3 повтора, ~130 ₽
+./harness.sh h2 auto                  # шаг Harness² + gate со своим ключом: прогоны ~17 ₽ + вызовы улучшателя
 ```
 
-Удалить: `./harness.sh uninstall`. Ваши настройки, хуки и скиллы остаются как были.
+Удалить клон-установку: `./harness.sh uninstall`. Ваши настройки, хуки и скиллы остаются как были.
 
 ## Без привязки к вендору
 

@@ -219,6 +219,24 @@ def test_revert_and_rework_from_git():  # gap analysis B-8: the outcome of the w
     assert (w2["work"], w2["rework"]) == (1, 0), w2
 
 
+def test_plugin_manifest_points_at_real_files():  # gap analysis B-14: MAH installs as a Claude Code plugin
+    import json
+    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert plugin["name"] == "mah" and any(p["name"] == "mah" for p in market["plugins"]), (plugin, market)
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    released = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.M)
+    assert plugin["version"] in released[:1] or "## [Unreleased]" in changelog, ("plugin.json version is not the last release", plugin["version"], released[:1])
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    for event in hooks.values():
+        for entry in event:
+            for h in entry["hooks"]:
+                rel = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"]+)", h["command"]).group(1)
+                assert (ROOT / rel).is_file(), (h["command"], rel)
+    for s in ("error-to-rule", "adr-decision", "harness-review", "ste-writing", "change-pipeline"):
+        assert (ROOT / "skills" / s / "SKILL.md").is_file(), s
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0

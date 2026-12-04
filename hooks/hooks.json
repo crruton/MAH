@@ -1,0 +1,17 @@
+{
+  "description": "MAH barriers (guard.sh) before each tool call, the collector of failed calls after it",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Read|Edit|MultiEdit|Write|NotebookEdit",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh\"", "timeout": 10 }]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [{ "type": "command", "command": "bash \"${CLAUDE_PLUGIN_ROOT}/hooks/collect-tool-errors.sh\"", "timeout": 10 }]
+      }
+    ]
+  }
+}

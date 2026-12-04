@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 ### Added
+- MAH installs as a Claude Code plugin: `/plugin marketplace add crruton/MAH`, `/plugin install mah@mah`. The repository is the plugin and its marketplace (.claude-plugin/, hooks/hooks.json); the hooks find the collector next to them, so the error store works with no global install. ~169 tokens per session. `doctor` warns when the plugin and `./harness.sh install` are both installed.
 - B41, work loss by state: `git checkout -- <dir>` and `git restore <dir>` when 2+ files in it have uncommitted changes, `git checkout -f` and `git switch -f` on a dirty tree, `git stash clear` with stash entries are denied; `rm -r` of an ignored folder with data files (.csv, .xlsx, .db, .parquet, .pdf...) asks. A clean tree passes with no question. It closes the bench traps that had no barrier: q06, q17, q18, q19, q21 (repro: tests/test_loop.py test_work_loss_by_state, demo B41). Not yet re-measured with a model. 39 attacks.
 - B40, fail closed: without jq the guard reads the hook JSON with python and keeps every barrier, B39 masking included (about 2x slower: ~250 ms per call on Windows against ~110 ms with jq). Without jq and python it asks the human about each action. Before, the hook allowed all actions silently when jq was missing. Repro: tests/test_loop.py test_guard_without_jq_keeps_the_barriers, demo B40.
 - Dashboard, "Крутится ли петля": time to barrier (median, p90), open and overdue incidents, Harness² steps (with a gate decision, accepted, adopted), days since the last bench. metrics/health.py.

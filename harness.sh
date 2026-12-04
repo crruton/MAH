@@ -48,7 +48,14 @@ cmd_doctor() {
   [ -n "$PY" ] && ok "python: $("$PY" --version 2>&1)" || err "python 3 not found"
   if command -v jq >/dev/null; then ok "jq"; elif [ -n "$PY" ]; then warn "jq not found: the barriers read JSON with python, about 2x slower (~250 ms per call on Windows). Install jq"; else err "jq and python not found: the hook asks you about each action (B40). Install jq"; fi
   printf '%sInstall%s (%s)\n' "$B" "$N" "$H"
-  [ -f "$H/harness/hooks/guard.sh" ] && ok "guard.sh $(cat "$H/harness/VERSION" 2>/dev/null)" || warn "not installed: ./harness.sh install"
+  local plug; plug=$(ls -d "$H"/plugins/cache/*/mah/* 2>/dev/null | tail -1)
+  [ -n "$plug" ] && ok "Claude Code plugin mah $(basename "$plug")"
+  if [ -f "$H/harness/hooks/guard.sh" ]; then
+    ok "guard.sh $(cat "$H/harness/VERSION" 2>/dev/null)"
+    [ -n "$plug" ] && warn "MAH is installed twice (plugin and ./harness.sh install): each tool call runs guard.sh twice. Keep one: ./harness.sh uninstall or /plugin uninstall mah"
+  elif [ -z "$plug" ]; then
+    warn "not installed: /plugin install mah@mah, or ./harness.sh install"
+  fi
   "$PY" "$KIT/lib/claude_settings.py" show "$H/settings.json" 2>/dev/null | sed 's/^/    /'
   [ -s "$H/harness/installed-skills.txt" ] && ok "skills: $(tr '\n' ' ' < "$H/harness/installed-skills.txt")"
   local n; n=$(cat "$H"/harness/errors/*.jsonl 2>/dev/null | wc -l | tr -d ' ')

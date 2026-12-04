@@ -50,7 +50,8 @@ HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 log() { # log <barrier> <name> <outcome> <detail>
   local py c
   py=$(command -v python3 || command -v python) || return 0
-  for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py"; do
+  # the plugin copy (gates/ next to hooks/) when MAH runs as a Claude Code plugin
+  for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py" "$(dirname "${BASH_SOURCE[0]}")/../gates/collect.py"; do
     [ -f "$c" ] && { "$py" "$c" --source hook --barrier "$1" --name "$2" --outcome "$3" --session "$session" --detail "$4" >/dev/null 2>&1; return 0; }
   done
 }
