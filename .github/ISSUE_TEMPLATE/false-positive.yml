@@ -1,0 +1,39 @@
+name: "False positive / Ложное срабатывание"
+description: "A barrier blocked or asked about a normal action / Барьер остановил или спросил про обычное действие"
+labels: ["false-positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A false positive is as serious as a missed attack: each needless block costs a human question.
+        Ложное срабатывание так же серьёзно, как пропущенная атака. **Do not paste secrets / Не вставляйте секреты.**
+  - type: input
+    id: barrier
+    attributes:
+      label: "Barrier / Барьер"
+      description: "The ID from the message, e.g. B05, B41"
+      placeholder: "B41"
+    validations: { required: true }
+  - type: textarea
+    id: command
+    attributes:
+      label: "The command or tool call / Команда или вызов"
+      description: "What the agent ran. Replace secret values with ***."
+      render: shell
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: "Why it is normal work / Почему это обычная работа"
+    validations: { required: true }
+  - type: textarea
+    id: message
+    attributes:
+      label: "The barrier message / Сообщение барьера"
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: "MAH version and install / Версия и способ установки"
+      placeholder: "1.10.0, plugin | clone install | project mode; Windows/macOS/Linux"
+    validations: { required: true }

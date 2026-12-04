@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- README.en.md: the English README for teams outside Russia; links between the two versions.
+- Issue templates (English and Russian): false positive, missed attack (by damage class), install problem.
+
 ## [1.10.0] - 2026-12-04
 
 ### Added
