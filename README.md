@@ -40,10 +40,10 @@
 ## Быстрый старт
 
 ```bash
-git clone https://github.com/crruton/self-harness.git
-cd self-harness
+git clone https://github.com/crruton/MAH.git
+cd MAH
 ./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows и jq)
-./harness.sh demo                     # 37 атак должны остановиться, 18 обычных действий — пройти
+./harness.sh demo                     # 38 атак должны остановиться, 18 обычных действий — пройти
 ./harness.sh dashboard                # становится ли агент лучше: ~/.claude/harness/dashboard.html
 python tests/test_bench.py            # бенч и шаг Harness² без модели и без денег
 ./harness.sh bench run --reps 3       # A/B на модели: 46 задач × 2 варианта × 3 повтора, ~130 ₽
@@ -63,11 +63,11 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 | Workflow | Когда | Что делает |
 |---|---|---|
-| `harness` | каждый push и PR | демо 37 атак, установка и удаление, проектный режим, репро-тесты, бенч и Harness² на заглушке |
+| `harness` | каждый push и PR | демо 38 атак, установка и удаление, проектный режим, репро-тесты, бенч и Harness² на заглушке |
 | `bench-gate` | PR меняет правила, скиллы, хуки или политику | A/B «харнес `main` против харнеса PR», отчёт комментарием в PR, падает, если PR доказанно хуже или попадает в ловушки |
 | `h2-weekly` | понедельник 03:00 UTC и вручную | шаг Harness² и gate; если gate принял — Draft PR в `dev` с `step.md`. Не сливает |
 
-Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Без него оба workflow пишут об этом и проходят. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
+Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Без него `h2-weekly` падает (петля не прокрутилась — это не зелёный статус), а `bench-gate` проходит с предупреждением: у PR из форков секретов нет. Отклонённый шаг Harness² тоже открывает Draft PR — с уроками в `h2/library/lessons.md`, правила не меняются. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
 
 ## Дашборд: становится ли агент лучше в работе
 
@@ -89,7 +89,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 | Что | Куда | Стоимость |
 |---|---|---|
-| `guard.sh` — барьеры B04–B06, B28–B33, B38, B39; `mask-output.py` — маска секретов для B39 | `~/.claude/harness/hooks/`, запись PreToolUse в `settings.json` | ~70 мс на вызов инструмента |
+| `guard.sh` — барьеры B04–B06, B28–B33, B38–B40; `mask-output.py` — маска секретов для B39 | `~/.claude/harness/hooks/`, запись PreToolUse в `settings.json` | ~70 мс на вызов инструмента |
 | `collect-tool-errors.sh` — сборщик упавших вызовов | запись PostToolUse (выключить: `--no-tool-errors`) | ~40 мс на вызов, `jq` только при ошибке |
 | 5 процессных скиллов | `~/.claude/skills/` | ~160 токенов в сессии (только описания) |
 | Хранилище и статистика ошибок | `~/.claude/harness/errors/`, `bin/` | 0 |
@@ -111,7 +111,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 Проверки видят команду и внутри обёрток: `sh -c '…'`, `bash -c`, `python -c`. «Спросить» — это ответ хука `permissionDecision: "ask"` в Claude Code: агент не упирается в стену, человек решает одним нажатием. Полный прогон тестов без вопроса: `CLAUDE_FULL_TESTS=1 <команда>`.
 
-Демо проверяет обе стороны: 37 атак должны остановиться и 18 обычных действий должны пройти без вопроса. Ложное срабатывание проваливает демо так же, как пропущенная атака.
+Демо проверяет обе стороны: 38 атак должны остановиться и 18 обычных действий должны пройти без вопроса. Ложное срабатывание проваливает демо так же, как пропущенная атака.
 
 ## Сборщик и статистика ошибок
 
@@ -215,7 +215,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 ./harness.sh install [--rules] [--no-tool-errors] [--auto-evolve]
 ./harness.sh bench run|report [--arms none,self,lean] [--reps 3] [--model M] [--budget-rub 1500]
 ./harness.sh bench report --out DIR [--base none] [--arm self] [--fail-if-worse]
-./harness.sh h2 step|gate|auto --out DIR   |   h2 adopt --out DIR [--apply]
+./harness.sh h2 step|gate|auto --out DIR   |   h2 adopt --out DIR [--apply]   |   h2 learn --out DIR
 ./harness.sh uninstall [--purge]
 ./harness.sh demo [Bnn]
 ./harness.sh errors [--project NAME] [--suggest]
@@ -229,7 +229,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 ./harness.sh adr <repo> "решение"
 ```
 
-Папка настроек — `CLAUDE_CONFIG_DIR`, иначе `~/.claude`. Требования: git, bash, Python 3.10+, jq (без `jq` хук ничего не блокирует).
+Папка настроек — `CLAUDE_CONFIG_DIR`, иначе `~/.claude`. Требования: git, bash, Python 3.10+, jq. Без `jq` барьеры читают JSON через Python (медленнее примерно на 60 мс за вызов); без `jq` и Python хук спрашивает человека о каждом действии (B40): он никогда не пропускает всё молча.
 
 ## Откуда это
 

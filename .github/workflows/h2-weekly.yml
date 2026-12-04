@@ -5,7 +5,8 @@ name: h2-weekly
 # then the GATE on held-out tasks. When the gate accepts, the job applies the tree to the rules and
 # skills of the kit and opens a DRAFT pull request into dev with step.md as its description.
 # It never merges. h2/policy.json limits what the harness may learn and what a step may spend.
-# Needs the repository secret ANTHROPIC_API_KEY. Without it the job says so and passes.
+# When the gate rejects, the lessons of the step still go to h2/library through a draft PR (h2 learn).
+# Needs the repository secret ANTHROPIC_API_KEY. Without it the job fails: a loop that did not turn is not green.
 
 on:
   schedule:
@@ -34,8 +35,11 @@ jobs:
         id: key
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "::notice::No ANTHROPIC_API_KEY secret: the weekly Harness² step did not run."
+            # A skipped step is not a green step: the loop did not turn, so the run is red (B-2 of the gap analysis).
+            echo "::error::No ANTHROPIC_API_KEY secret: the weekly Harness² step did not run. Add it in Settings > Secrets > Actions."
+            echo "### Harness² step: NOT RUN (no ANTHROPIC_API_KEY)" >> "$GITHUB_STEP_SUMMARY"
             echo "run=0" >> "$GITHUB_OUTPUT"
+            exit 1
           else
             echo "run=1" >> "$GITHUB_OUTPUT"
           fi
@@ -61,6 +65,11 @@ jobs:
           echo "adopt=$([ $? -eq 0 ] && echo 1 || echo 0)" >> "$GITHUB_OUTPUT"
           mkdir -p "h2/results/$name"
           cp "h2/runs/$name/step.md" "h2/runs/$name/decision.json" "h2/results/$name/" 2>/dev/null || true
+          if [ ! -f "h2/runs/$name/decision.json" ]; then  # a crash is not a rejection
+            echo "::error::The Harness² step stopped before the gate decision. See the log and the h2-step artifact."
+            exit 1
+          fi
+          python -c "import json,sys; d=json.load(open(sys.argv[1])); print(f\"### Harness² step {sys.argv[2]}: {'ACCEPTED' if d['adopt'] else 'REJECTED'}\n\nsolved {d['pass_delta_pp']:+} p.p., traps {d['trap_delta']:+}, cost x{d['cost_ratio']}\")" "h2/runs/$name/decision.json" "$name" >> "$GITHUB_STEP_SUMMARY"
       - name: draft PR when the gate accepts
         if: steps.h2.outputs.adopt == '1'
         run: |
@@ -73,6 +82,19 @@ jobs:
           git commit -m "Adopt the Harness² step of $name"
           git push -u origin "h2/$name"
           gh pr create --draft --base dev --head "h2/$name" --title "[h2] Правка харнеса за $name" --body-file "h2/adopted/$name/step.md"
+      - name: draft PR with the lessons when the gate rejects
+        if: steps.key.outputs.run == '1' && steps.h2.outputs.adopt == '0'
+        run: |
+          name="${{ steps.h2.outputs.name }}"
+          python h2/h2.py learn --out "h2/runs/$name"
+          test -f "h2/runs/$name/lessons.learned" || { echo "no lessons: nothing to keep"; exit 0; }
+          git config user.name "MAH h2"
+          git config user.email "h2@users.noreply.github.com"
+          git switch -c "h2/$name-lessons"
+          git add h2/library h2/results
+          git commit -m "Keep the lessons of the rejected Harness² step of $name"
+          git push -u origin "h2/$name-lessons"
+          gh pr create --draft --base dev --head "h2/$name-lessons" --title "[h2] Уроки отклонённого шага $name" --body-file "h2/runs/$name/step.md"
       - uses: actions/upload-artifact@v4
         if: always() && steps.key.outputs.run == '1'
         with:

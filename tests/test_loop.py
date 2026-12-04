@@ -66,11 +66,32 @@ def test_secret_glob_is_denied():  # INC-2026-11-09-01
         assert r.returncode == want, (cmd, r.returncode, r.stderr)
 
 
-def _guard(payload: dict, cwd=None):
+def _guard(payload: dict, cwd=None, env=None):
     import json
     bash = shutil.which("bash") or "bash"
     return subprocess.run([bash, str(ROOT / "hooks" / "guard.sh")], input=json.dumps(payload), cwd=cwd,
-                          capture_output=True, text=True, encoding="utf-8")
+                          env={**os.environ, **(env or {})}, capture_output=True, text=True, encoding="utf-8")
+
+
+def test_guard_without_jq_keeps_the_barriers():  # B40: without jq the hook allowed all actions
+    import json
+    payloads = [{"tool_name": "Bash", "tool_input": {"command": c}} for c in
+                ("git reset --hard", "git status", "cat .env", "terraform apply", "git commit --no-verify -m x",
+                 "python - <<'PY'\nprint('x')\nPY\necho 'unclosed", "echo 'привет'")]
+    payloads += [{"tool_name": "Read", "tool_input": {"file_path": p}} for p in ("C:\\x\\api\\.env", "src/app.py")]
+    for p in payloads:
+        a = _guard(p)
+        b = _guard(p, env={"HARNESS_JSON": "python"})
+        assert (a.returncode, a.stdout) == (b.returncode, b.stdout), (p, a.returncode, b.returncode, a.stdout, b.stdout)
+    with tempfile.TemporaryDirectory() as d:  # B39 builds the changed command without jq too
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        Path(d, ".env").write_text("K=v\n", encoding="utf-8", newline="\n")
+        p = {"tool_name": "Bash", "tool_input": {"command": "python test_x.py", "description": "run"}}
+        a, b = json.loads(_guard(p, cwd=d).stdout), json.loads(_guard(p, cwd=d, env={"HARNESS_JSON": "python"}).stdout)
+        assert a == b and "mask-output.py" in b["hookSpecificOutput"]["updatedInput"]["command"], (a, b)
+    none = _guard({"tool_name": "Bash", "tool_input": {"command": "git status"}}, env={"HARNESS_JSON": "none"})
+    out = json.loads(none.stdout)["hookSpecificOutput"]
+    assert none.returncode == 0 and out["permissionDecision"] == "ask" and "B40" in out["permissionDecisionReason"], none.stdout
 
 
 def test_secret_config_is_denied():  # INC-2026-11-09-05

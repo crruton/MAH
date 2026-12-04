@@ -269,7 +269,7 @@ Lock Board в памяти. Хуки — в Claude Code и через плаги
 
 **29. Что забрать себе** [стар. 46 + новый]
 ```
-git clone https://github.com/crruton/self-harness
+git clone https://github.com/crruton/MAH
 ./harness.sh install --auto-evolve && ./harness.sh demo
 ./harness.sh bench run && ./harness.sh h2 auto
 ```

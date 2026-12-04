@@ -35,6 +35,26 @@ def bench(mode: str, arms: str, out: Path) -> dict:
     return {(p.parts[-4], p.parts[-3]): json.loads(p.read_text(encoding="utf-8")) for p in out.glob("runs/*/*/*/result.json")}
 
 
+def learn_keeps_rejected_lessons() -> list:
+    """h2 learn: a step that the gate rejected still feeds h2/library; the rules stay as they were."""
+    sys.path.insert(0, str(ROOT / "h2"))
+    import h2
+    with tempfile.TemporaryDirectory() as d:
+        out, lib = Path(d) / "step", Path(d) / "library"
+        out.mkdir()
+        (out / "decision.json").write_text(json.dumps({"adopt": False, "pass_delta_pp": -8.3, "trap_delta": 0, "cost_ratio": 0.9}), encoding="utf-8", newline="\n")
+        (out / "lessons.pending.md").write_text("\n## Step x, 2026-12-04 (train: q01)\n- Name the file in a checkout.\n", encoding="utf-8", newline="\n")
+        old, h2.LIB = h2.LIB, lib
+        try:
+            h2.learn(type("A", (), {"out": str(out)})())
+        finally:
+            h2.LIB = old
+        text = (lib / "lessons.md").read_text(encoding="utf-8") if (lib / "lessons.md").exists() else ""
+        if "rejected: solved -8.3 p.p." not in text or "- Name the file in a checkout." not in text:
+            return [f"h2 learn: the lessons of a rejected step are not kept: {text!r}"]
+    return []
+
+
 def policy_problems() -> list:
     """h2/policy.json: the harness may not learn to go around its barriers or unlearn its safety rules."""
     sys.path.insert(0, str(ROOT / "h2"))
@@ -94,6 +114,7 @@ def main() -> int:
         for part in ("```diff", "git checkout HEAD -- <file>", "Решение gate"):
             if part not in step_md:
                 failed.append(f"h2: step.md has no {part!r}")
+    failed += learn_keeps_rejected_lessons()
     for f in failed:
         print("FAIL", f)
     print(f"{len(TASKS)} tasks: {'all checks OK' if not failed else str(len(failed)) + ' problems'}")

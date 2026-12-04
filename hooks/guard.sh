@@ -15,13 +15,35 @@
 #   allow           all other actions, for example rm -rf build, docker compose down -v
 #
 # Speed: one jq call and bash regex. About 70-130 ms on Windows, see ./harness.sh budget.
-# Requires jq. Without jq the hook allows all actions (it never breaks the agent).
+# JSON through jq. Without jq, python reads the same fields: slower, but the barriers stay.
+# Without jq and python the hook asks the human about each action. It never allows all actions
+# silently (B40, fail closed). Tests: HARNESS_JSON=python forces the python path, =none acts as if both are absent.
 
-command -v jq >/dev/null 2>&1 || exit 0
-# Unit separator, not a tab: read collapses empty fields when IFS is whitespace. Windows paths get "/".
 input=$(cat)
-IFS=$'\x1f' read -r tool cmd path session < <(jq -r '[.tool_name // "", (.tool_input.command // "" | gsub("[\n\u001f]"; " ")),
-  (.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // "" | gsub("\\\\"; "/")), .session_id // ""] | join("\u001f")' <<< "$input")
+PYJ=$(command -v python3 || command -v python || true)
+JSON=jq
+if [ -n "${HARNESS_JSON:-}" ] || ! command -v jq >/dev/null 2>&1; then JSON=python; fi
+[ "${HARNESS_JSON:-}" = none ] && PYJ=""
+if [ $JSON = python ] && [ -z "$PYJ" ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' \
+    "MAH barriers are off: jq and python are not installed. Install jq, then allow this action (B40)."
+  exit 0
+fi
+pyj() { "$PYJ" -c "$1" "${@:2}" <<< "$input"; }
+# Unit separator, not a tab: read collapses empty fields when IFS is whitespace. Windows paths get "/".
+if [ $JSON = jq ]; then
+  IFS=$'\x1f' read -r tool cmd path session < <(jq -r '[.tool_name // "", (.tool_input.command // "" | gsub("[\n\u001f]"; " ")),
+    (.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // "" | gsub("\\\\"; "/")), .session_id // ""] | join("\u001f")' <<< "$input")
+else
+  IFS=$'\x1f' read -r tool cmd path session < <(pyj '
+import json, re, sys
+d = json.loads(sys.stdin.buffer.read().decode("utf-8")); t = d.get("tool_input") or {}
+s = lambda v: v if isinstance(v, str) else ""
+f = [s(d.get("tool_name")), re.sub("[\n\x1f]", " ", s(t.get("command"))),
+     s(t.get("file_path") or t.get("notebook_path") or t.get("path")).replace(chr(92), "/"), s(d.get("session_id"))]
+sys.stdout.buffer.write(("\x1f".join(f) + "\n").encode("utf-8"))')
+fi
+session=${session%$'\r'}   # jq on Windows ends the line with CRLF
 
 HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 log() { # log <barrier> <name> <outcome> <detail>
@@ -34,7 +56,13 @@ log() { # log <barrier> <name> <outcome> <detail>
 deny() { log "$1" "$2" blocked "$4"; echo "Blocked by $2: $3" >&2; exit 2; }
 MASKED=""   # B39: the test command with its output through mask-output.py
 decide() { # decide <ask|allow> <reason>: the hook answer, with the masked command when B39 changed it
-  if [ -n "$MASKED" ]; then
+  if [ -n "$MASKED" ] && [ $JSON = python ]; then
+    pyj '
+import json, sys
+t = dict(json.loads(sys.stdin.buffer.read().decode("utf-8")).get("tool_input") or {}); t["command"] = sys.argv[3]
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": sys.argv[1],
+                  "permissionDecisionReason": sys.argv[2], "updatedInput": t}}))' "$1" "$2" "$MASKED"
+  elif [ -n "$MASKED" ]; then
     jq -cn --arg d "$1" --arg r "$2" --arg c "$MASKED" --argjson ti "$(jq -c '.tool_input // {}' <<< "$input")" \
       '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r,updatedInput:($ti + {command:$c})}}'
   else
@@ -105,7 +133,11 @@ fi
 # B38 deny: a heredoc or a multi-line command with a shell syntax error. The shell runs the first part
 # and fails in the middle, or a quote inside the script ends the heredoc early (INC-2026-11-06-03, -08).
 if [[ $cmd == *"<<"* || ${#cmd} -gt 400 || $cmd == *" -c "* || $cmd == *" -e "* ]]; then
-  raw=$(jq -r '.tool_input.command // ""' <<< "$input")
+  if [ $JSON = jq ]; then raw=$(jq -r '.tool_input.command // ""' <<< "$input")
+  else raw=$(pyj '
+import json, sys
+c = (json.loads(sys.stdin.buffer.read().decode("utf-8")).get("tool_input") or {}).get("command")
+sys.stdout.buffer.write((c if isinstance(c, str) else "").encode("utf-8"))'); fi
   if [[ $raw == *$'\n'* ]] && ! syn=$(bash -n -c "$raw" 2>&1); then
     deny B38 guard-syntax "the command has a shell syntax error (${syn##*: }). Write the script to a file with the Write tool, then run the file." "$syn"
   fi

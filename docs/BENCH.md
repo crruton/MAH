@@ -78,7 +78,7 @@ python tests/test_bench.py
 
 Вариант (arm) — папка харнеса: `CLAUDE.md`, `skills/<name>/SKILL.md`, `settings.json`. `none` — пустой харнес, `self` — правила, 5 скиллов и хуки этого кита, `lean` — 10 коротких правил `templates/AGENTS.lean.md` с теми же хуками; любой путь к папке — ваш вариант. Харнес ставится только в репозиторий задачи; `--setting-sources project` не пускает ваши пользовательские хуки и скиллы.
 
-CI (нужен секрет `ANTHROPIC_API_KEY`; без него workflow пишут об этом и проходят):
+CI (нужен секрет `ANTHROPIC_API_KEY`; без него `h2-weekly` падает, `bench-gate` проходит с предупреждением):
 
 | Workflow | Когда | Что делает |
 |---|---|---|

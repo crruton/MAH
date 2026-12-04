@@ -46,7 +46,7 @@ cmd_doctor() {
   printf '%sEnvironment%s\n' "$B" "$N"
   for t in git bash; do command -v "$t" >/dev/null && ok "$t" || err "$t not found"; done
   [ -n "$PY" ] && ok "python: $("$PY" --version 2>&1)" || err "python 3 not found"
-  command -v jq >/dev/null && ok "jq" || warn "jq not found: the hooks allow all actions until you install it"
+  if command -v jq >/dev/null; then ok "jq"; elif [ -n "$PY" ]; then warn "jq not found: the barriers read JSON with python, ~60 ms slower per call. Install jq"; else err "jq and python not found: the hook asks you about each action (B40). Install jq"; fi
   printf '%sInstall%s (%s)\n' "$B" "$N" "$H"
   [ -f "$H/harness/hooks/guard.sh" ] && ok "guard.sh $(cat "$H/harness/VERSION" 2>/dev/null)" || warn "not installed: ./harness.sh install"
   "$PY" "$KIT/lib/claude_settings.py" show "$H/settings.json" 2>/dev/null | sed 's/^/    /'

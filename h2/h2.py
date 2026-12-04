@@ -447,6 +447,30 @@ def adopt(a) -> int:
     return 0
 
 
+def learn(a) -> int:
+    """Keep the lessons of a step that the gate rejected. The rules do not change: only h2/library.
+    A rejected step is evidence too (harness2 keeps it); without this the library learns only from wins."""
+    out = Path(a.out)
+    d = json.loads((out / "decision.json").read_text(encoding="utf-8")) if (out / "decision.json").exists() else {}
+    if d.get("adopt"):
+        raise SystemExit("the gate accepted this tree: use adopt, it keeps the lessons too")
+    pending = out / "lessons.pending.md"
+    text = pending.read_text(encoding="utf-8") if pending.exists() else ""
+    lines = [l for l in text.splitlines() if l.startswith("- ")]
+    if not lines:
+        print("no lessons in this step")
+        return 0
+    head = next((l for l in text.splitlines() if l.startswith("## ")), f"## Step {out.name}")
+    why = (f"solved {d['pass_delta_pp']:+} p.p., traps {d['trap_delta']:+}, cost x{d['cost_ratio']}"
+           if "pass_delta_pp" in d else "no gate decision")
+    LIB.mkdir(parents=True, exist_ok=True)
+    with (LIB / "lessons.md").open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(f"\n{head} (rejected: {why})\n" + "".join(f"{l}\n" for l in lines))
+    (out / "lessons.learned").write_text("rejected step\n", encoding="utf-8", newline="\n")
+    print(f"{len(lines)} lesson(s) of a rejected step to {LIB / 'lessons.md'}")
+    return 0
+
+
 def auto(a) -> int:
     """Step and gate in one go (for a schedule). Never adopts: a human reviews the MR."""
     step(a)
@@ -481,9 +505,11 @@ def main() -> int:
     d = sub.add_parser("adopt")
     d.add_argument("--out", required=True)
     d.add_argument("--apply", action="store_true", help="also write the tree into templates/AGENTS.global.md and skills/")
+    ln = sub.add_parser("learn", help="keep the lessons of a rejected step in h2/library (the rules stay)")
+    ln.add_argument("--out", required=True)
     sys.stdout.reconfigure(encoding="utf-8")  # before --help: the text has non-ASCII letters
     a = ap.parse_args()
-    return {"step": step, "gate": gate, "adopt": adopt, "auto": auto}[a.cmd](a)
+    return {"step": step, "gate": gate, "adopt": adopt, "learn": learn, "auto": auto}[a.cmd](a)
 
 
 if __name__ == "__main__":
