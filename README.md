@@ -67,7 +67,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 | `bench-gate` | PR меняет правила, скиллы, хуки или политику | A/B «харнес `main` против харнеса PR», отчёт комментарием в PR, падает, если PR доказанно хуже или попадает в ловушки |
 | `h2-weekly` | понедельник 03:00 UTC и вручную | шаг Harness² и gate; если gate принял — Draft PR в `dev` с `step.md`. Не сливает |
 
-Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Без него `h2-weekly` падает (петля не прокрутилась — это не зелёный статус), а `bench-gate` проходит с предупреждением: у PR из форков секретов нет. Отклонённый шаг Harness² тоже открывает Draft PR — с уроками в `h2/library/lessons.md`, правила не меняются. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
+Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Ключ свой у каждой команды. Без ключа оба workflow проходят и пишут в сводке «не настроен»: харнес работает, нет только замеров. Ручной запуск `h2-weekly` без ключа падает — вы попросили шаг, который не может выполниться. Отклонённый шаг Harness² тоже открывает Draft PR — с уроками в `h2/library/lessons.md`, правила не меняются. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
 
 ## Дашборд: становится ли агент лучше в работе
 

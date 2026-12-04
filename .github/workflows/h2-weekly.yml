@@ -6,7 +6,8 @@ name: h2-weekly
 # skills of the kit and opens a DRAFT pull request into dev with step.md as its description.
 # It never merges. h2/policy.json limits what the harness may learn and what a step may spend.
 # When the gate rejects, the lessons of the step still go to h2/library through a draft PR (h2 learn).
-# Needs the repository secret ANTHROPIC_API_KEY. Without it the job fails: a loop that did not turn is not green.
+# Needs your own repository secret ANTHROPIC_API_KEY. Without it the scheduled job says "not configured" in its summary
+# and passes; a manual run fails, because you asked for a step that cannot run.
 
 on:
   schedule:
@@ -35,11 +36,16 @@ jobs:
         id: key
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
-            # A skipped step is not a green step: the loop did not turn, so the run is red (B-2 of the gap analysis).
-            echo "::error::No ANTHROPIC_API_KEY secret: the weekly Harness² step did not run. Add it in Settings > Secrets > Actions."
-            echo "### Harness² step: NOT RUN (no ANTHROPIC_API_KEY)" >> "$GITHUB_STEP_SUMMARY"
+            # Each team brings its own key: without it the loop is off, and that is a normal state, not an error.
+            # The summary says it plainly. A manual run asks for the step, so there a missing key fails.
+            echo "### Harness² step: not configured" >> "$GITHUB_STEP_SUMMARY"
+            echo "Add your ANTHROPIC_API_KEY in Settings > Secrets > Actions to turn the weekly step on." >> "$GITHUB_STEP_SUMMARY"
             echo "run=0" >> "$GITHUB_OUTPUT"
-            exit 1
+            if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+              echo "::error::No ANTHROPIC_API_KEY secret: the step you started cannot run."
+              exit 1
+            fi
+            echo "::notice::Harness² is not configured: no ANTHROPIC_API_KEY secret. The step did not run."
           else
             echo "run=1" >> "$GITHUB_OUTPUT"
           fi

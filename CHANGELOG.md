@@ -12,8 +12,7 @@
 - `h2 learn`: the lessons of a step that the gate rejected go to h2/library/lessons.md with the gate numbers. The rules do not change. Before, the library learned only from accepted steps.
 
 ### Changed
-- CI `h2-weekly` fails when the secret ANTHROPIC_API_KEY is missing or the step stops before the gate decision: a loop that did not turn is not green. Four scheduled runs (2026-11-09 to 2026-11-30) were green and ran nothing. The job summary shows ACCEPTED or REJECTED with the numbers; a rejected step opens a draft PR with its lessons.
-- CI `bench-gate` without the secret warns and writes "NOT RUN" into the job summary. It cannot fail: a PR from a fork never gets secrets.
+- CI `h2-weekly` and `bench-gate`: each team brings its own ANTHROPIC_API_KEY. Without it the job summary says "not configured" and the job passes; before, a skipped step looked the same as a step that ran. A manual `h2-weekly` run without the key fails. A configured step that stops before the gate decision fails. The summary shows ACCEPTED or REJECTED with the numbers; a rejected step opens a draft PR with its lessons.
 - The docs, the deck generator and the error log name the repository MAH (github.com/crruton/MAH), not self-harness.
 - `doctor` and `install` say what happens without jq.
 

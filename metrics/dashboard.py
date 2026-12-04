@@ -457,10 +457,12 @@ def page(r):
             ("Открытых инцидентов", str(len(hl["open"])), f'просрочено (> {health.OVERDUE_DAYS} дн.): {hl["overdue"]}',
              "critical" if hl["overdue"] else "good", "цель: 0 просроченных"),
             ("Шаги Harness²", f'{hl["h2_steps"]}', f'принято gate: {hl["h2_accepted"]}, слито: {hl["h2_adopted"]}',
-             "critical" if hl["h2_days_since"] is None or hl["h2_days_since"] > 8 else "good",
-             f'последний: {days(hl["h2_days_since"])} назад' if hl["h2_days_since"] is not None else "ни одного шага"),
+             "neutral" if hl["h2_days_since"] is None else ("warning" if hl["h2_days_since"] > 8 else "good"),
+             f'последний: {days(hl["h2_days_since"])} назад' if hl["h2_days_since"] is not None
+             else "не настроено: нужен свой ключ, ./harness.sh h2 auto"),
             ("Свежесть бенча", days(hl["bench_days_since"]), "последний замер харнеса на задачах с проверками",
-             "warning" if hl["bench_days_since"] is None or hl["bench_days_since"] > 30 else "good", "цель ≤ 30 дн.")))
+             "neutral" if hl["bench_days_since"] is None else ("warning" if hl["bench_days_since"] > 30 else "good"),
+             "не настроено: ./harness.sh bench run" if hl["bench_days_since"] is None else "цель ≤ 30 дн.")))
     open_rows = "".join(f'<tr><td><b>{esc(o["id"])}</b><br><span class="muted">{esc(o["title"][:70])}</span></td><td>{esc(o["repo"])}</td>'
                         f'<td class="num">{o["age"]}</td></tr>' for o in hl["open"])         or '<tr><td colspan="3" class="muted">Открытых инцидентов нет.</td></tr>'
     bq = "".join(f'<tr><td><b>{esc(b["barrier"])}</b></td><td>{esc(b["name"])}</td><td class="num">{b["blocked"]}</td><td class="num">{b["asked"]}</td>'
@@ -516,7 +518,7 @@ th{font-weight:600;color:var(--ink2);font-size:12px}td.num,th.num{text-align:rig
 <div class="tiles">{{TILES}}</div>
 
 <h2>Крутится ли петля</h2>
-<p class="lead">Зелёный CI ещё не значит, что петля работает. Здесь видно, как быстро ошибка становится барьером, не висят ли открытые инциденты и делает ли харнес шаги Harness².</p>
+<p class="lead">Петля барьеров работает без ключей и без денег: здесь видно, как быстро ошибка становится барьером и не висят ли открытые инциденты. Шаги Harness² и бенч — по желанию, на вашем ключе.</p>
 <div class="tiles">{{HEALTH}}</div>
 <div class="card scroll" style="margin-top:10px"><table><tr><th>Открытый инцидент</th><th>Проект</th><th class="num">Дней открыт</th></tr>{{OPEN}}</table></div>
 

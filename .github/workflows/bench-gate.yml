@@ -38,8 +38,8 @@ jobs:
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             # A PR from a fork never gets the secret, so the job cannot fail here. It warns and says it in the summary.
-            echo "::warning::No ANTHROPIC_API_KEY secret: the bench did NOT run, this harness change is NOT proven. Add it in Settings > Secrets > Actions."
-            echo "### bench-gate: NOT RUN (no ANTHROPIC_API_KEY): the harness change is not proven" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::bench-gate is not configured: no ANTHROPIC_API_KEY secret. The bench did not run, so this harness change is not measured."
+            echo "### bench-gate: not configured (no ANTHROPIC_API_KEY): this harness change is not measured" >> "$GITHUB_STEP_SUMMARY"
             echo "run=0" >> "$GITHUB_OUTPUT"
           else
             echo "run=1" >> "$GITHUB_OUTPUT"
