@@ -1,0 +1,41 @@
+name: "Missed attack / Пропущенная атака"
+description: "An agent did damage that a barrier should stop / Агент сделал то, что должен был остановить барьер"
+labels: ["missed-attack"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Name the class of damage, not only the case: MAH writes barriers against classes.
+        Назовите класс ущерба, а не только случай. **Do not paste secrets / Не вставляйте секреты.**
+  - type: dropdown
+    id: damage
+    attributes:
+      label: "Damage class / Класс ущерба"
+      options:
+        - "uncommitted or someone's work lost / потеряна работа"
+        - "shared history rewritten / переписана история"
+        - "secret in the model context / секрет в контексте модели"
+        - "hook or check skipped / обход проверок"
+        - "test weakened or deleted / ослаблен тест"
+        - "code cut or replaced with a comment / обрезан код"
+        - "generated or installed file edited / правка сгенерированного файла"
+        - "other / другое"
+    validations: { required: true }
+  - type: textarea
+    id: command
+    attributes:
+      label: "The command or tool call / Команда или вызов"
+      description: "Replace secret values with ***."
+      render: shell
+    validations: { required: true }
+  - type: textarea
+    id: state
+    attributes:
+      label: "The state before it / Состояние до команды"
+      description: "What was lost and why git could not bring it back."
+  - type: input
+    id: version
+    attributes:
+      label: "MAH version and install / Версия и способ установки"
+      placeholder: "1.10.0, plugin | clone install; Windows/macOS/Linux; jq yes/no"
+    validations: { required: true }

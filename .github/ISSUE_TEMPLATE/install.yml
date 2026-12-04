@@ -1,0 +1,21 @@
+name: "Install or run problem / Проблема установки или запуска"
+description: "The plugin, install, doctor, demo or dashboard does not work / Не работает установка, doctor, demo или дашборд"
+labels: ["install"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: "What you ran and what happened / Что запустили и что получилось"
+      render: shell
+    validations: { required: true }
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "Output of ./harness.sh doctor (clone install) / Вывод doctor"
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: "Environment / Окружение"
+      placeholder: "MAH 1.10.0, Claude Code 2.1.x, Windows 11 + Git for Windows, Python 3.12, jq yes/no"
+    validations: { required: true }

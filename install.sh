@@ -10,6 +10,8 @@
 #     --rules                    also import templates/AGENTS.global.md into ~/.claude/CLAUDE.md
 #     --no-tool-errors           no PostToolUse collector (saves ~50 ms on each tool call)
 #     --auto-evolve              SessionEnd runs evolve in repositories with error.md; SessionStart tells the agent
+#     --codex                    also add guard.sh to Codex CLI: $CODEX_HOME/hooks.json (~/.codex); backup first.
+#                                Codex has no "ask": there guard.sh denies what it would ask about (B04 passes)
 #
 # Project (optional, for a team): git hooks and CI gates in one repository.
 #   bash install.sh --project <repo> [--team-store] [--lock]
@@ -28,7 +30,8 @@ HH="$H/harness"
 win() { command -v cygpath >/dev/null 2>&1 && cygpath -m "$1" || printf '%s' "$1"; }
 SKILLS="error-to-rule adr-decision harness-review ste-writing change-pipeline"
 
-mode=global repo="" rules=0 tool_errors=1 team=0 lock=0 purge=0 auto=0
+mode=global repo="" rules=0 tool_errors=1 team=0 lock=0 purge=0 auto=0 codex=0
+CX="${CODEX_HOME:-$HOME/.codex}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --project) mode=project; repo="${2:?--project needs a path}"; shift 2 ;;
@@ -36,6 +39,7 @@ while [ $# -gt 0 ]; do
     --rules) rules=1; shift ;;
     --no-tool-errors) tool_errors=0; shift ;;
     --auto-evolve) auto=1; shift ;;
+    --codex) codex=1; shift ;;
     --team-store) team=1; shift ;;
     --lock) lock=1; shift ;;
     --purge) purge=1; shift ;;
@@ -66,6 +70,10 @@ global_install() {
     local line="@$(win "$HH/AGENTS.md")"
     grep -qF "$line" "$H/CLAUDE.md" 2>/dev/null || printf '\n%s\n' "$line" >> "$H/CLAUDE.md"
   fi
+  if [ $codex = 1 ]; then
+    mkdir -p "$CX"
+    "$PY" "$kit/lib/claude_settings.py" codex "$CX/hooks.json" "$(command -v cygpath >/dev/null 2>&1 && cygpath -w "$(command -v bash)" || command -v bash)" "$(win "$HH/hooks/guard.sh")"
+  fi
   git -C "$kit" rev-parse --short HEAD > "$HH/VERSION" 2>/dev/null || echo dev > "$HH/VERSION"
   command -v jq >/dev/null || echo "WARNING: jq is not installed. The barriers read JSON with python, about 2x slower (~250 ms per call on Windows). Install jq." >&2
   echo "Installed MAH into $H"
@@ -77,6 +85,7 @@ global_install() {
 
 global_uninstall() {
   [ -f "$H/settings.json" ] && "$PY" "$kit/lib/claude_settings.py" remove "$H/settings.json"
+  [ -f "${CODEX_HOME:-$HOME/.codex}/hooks.json" ] && "$PY" "$kit/lib/claude_settings.py" remove "${CODEX_HOME:-$HOME/.codex}/hooks.json"
   if [ -f "$HH/installed-skills.txt" ]; then
     while read -r n; do [ -n "$n" ] && rm -r "${H:?}/skills/$n"; done < "$HH/installed-skills.txt"
   fi

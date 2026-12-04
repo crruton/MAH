@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import contextlib
 import threading
 import time
 from pathlib import Path
@@ -53,12 +54,42 @@ def git(*args: str, root: Path = ROOT) -> str:
 
 
 class Leases:
-    """FIFO leases with a TTL over a fixed capacity, stored in a JSON file."""
+    """FIFO leases with a TTL over a fixed capacity, stored in a JSON file.
+
+    Each agent session starts its own server process, so a thread lock is not enough: two processes could
+    read the same state and grant the same slot, or read a file that another process writes (a crash).
+    _guard() locks a lock file across processes; _save() writes a temp file and replaces the state file."""
 
     def __init__(self, name: str, capacity: dict):
         self.file = STATE_DIR / f"{name}.json"
         self.capacity = capacity
         self.lock = threading.Lock()
+
+    @contextlib.contextmanager
+    def _guard(self):
+        self.file.parent.mkdir(parents=True, exist_ok=True)
+        with self.lock, open(self.file.with_suffix(".lock"), "a+b") as fh:
+            if os.name == "nt":
+                import msvcrt
+                while True:  # LK_LOCK gives up after 10 s; wait as long as the holder works
+                    try:
+                        fh.seek(0)
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:
+                        time.sleep(0.05)
+                try:
+                    yield
+                finally:
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
 
     def _load(self) -> dict:
         if self.file.exists():
@@ -67,7 +98,9 @@ class Leases:
 
     def _save(self, s: dict) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
-        self.file.write_text(json.dumps(s, indent=2), encoding="utf-8", newline="\n")
+        tmp = self.file.with_name(f"{self.file.name}.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(s, indent=2), encoding="utf-8", newline="\n")
+        os.replace(tmp, self.file)  # a reader sees the old file or the new one, never half of it
 
     @staticmethod
     def _reclaim(s: dict) -> None:
@@ -78,7 +111,7 @@ class Leases:
         if resource not in self.capacity:
             return {"status": "error", "error": f"unknown resource {resource}", "known": list(self.capacity)}
         ttl = max(30, min(int(ttl), 3600))
-        with self.lock:
+        with self._guard():
             s = self._load()
             self._reclaim(s)
             for key, v in s["leases"].items():
@@ -98,7 +131,7 @@ class Leases:
             return {"status": "queued", "position": q.index(agent_id) + 1}
 
     def renew(self, agent_id: str, ttl: int) -> dict:
-        with self.lock:
+        with self._guard():
             s = self._load()
             self._reclaim(s)
             mine = [k for k, v in s["leases"].items() if v["agent_id"] == agent_id]
@@ -108,7 +141,7 @@ class Leases:
             return {"status": "renewed" if mine else "not_held", "slots": mine}
 
     def release(self, agent_id: str) -> dict:
-        with self.lock:
+        with self._guard():
             s = self._load()
             mine = [k for k, v in s["leases"].items() if v["agent_id"] == agent_id]
             for k in mine:
@@ -120,7 +153,7 @@ class Leases:
             return {"status": "released", "slots": mine}
 
     def position(self, resource: str, agent_id: str) -> dict:
-        with self.lock:
+        with self._guard():
             s = self._load()
             self._reclaim(s)
             if any(v["agent_id"] == agent_id and v["resource"] == resource for v in s["leases"].values()):
