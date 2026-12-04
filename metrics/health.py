@@ -111,3 +111,28 @@ def barrier_quality(events, sessions, now, names=None):
         x["last"] = x["last"].strftime("%Y-%m-%d")
         out.append(x)
     return sorted(out, key=lambda x: -(x["blocked"] + x["asked"]))
+
+
+def team(events, incidents, now, days=28):
+    """The team view of a shared error store (project mode --team-store): per author and per project.
+    Sessions stay on each machine, so this view has events and incidents, not calls or cost."""
+    since = now - dt.timedelta(days=days)
+    rows = {"authors": {}, "projects": {}}
+    for e in events:
+        if e["_ts"] < since or e.get("outcome") not in ("blocked", "failed", "asked"):
+            continue
+        for kind, key in (("authors", e.get("_author") or "?"), ("projects", e.get("repo") or "?")):
+            x = rows[kind].setdefault(key, {"name": key, "blocked": 0, "asked": 0, "barriers": set(), "last": e["_ts"]})
+            x["blocked" if e["outcome"] != "asked" else "asked"] += 1
+            x["barriers"].add(e.get("barrier") or e.get("name") or "?")
+            x["last"] = max(x["last"], e["_ts"])
+    for i in incidents:
+        x = rows["projects"].setdefault(i.get("repo") or "?", {"name": i.get("repo") or "?", "blocked": 0, "asked": 0,
+                                                                "barriers": set(), "last": None})
+        x["open"] = x.get("open", 0) + (i.get("status") == "open")
+    out = {}
+    for kind, d in rows.items():
+        out[kind] = sorted(({**x, "barriers": ", ".join(sorted(x["barriers"]))[:60], "open": x.get("open", 0),
+                             "last": x["last"].strftime("%Y-%m-%d") if x["last"] else "—"} for x in d.values()),
+                           key=lambda x: -(x["blocked"] + x["asked"]))
+    return out

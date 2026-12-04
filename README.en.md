@@ -98,6 +98,7 @@ Each event is one JSON line in `~/.claude/harness/errors/events-YYYY-MM-<author>
 | Less load on the human | barrier questions and human rejections per session |
 | Does the loop turn | time to barrier (median, p90), open and overdue incidents, Harness² steps, days since the last bench |
 | Is a barrier worth its cost | per barrier: blocks, questions, share the human allowed (estimate), days silent; hook latency p50/p95/p99 in `./harness.sh budget` |
+| Where the team errs | with a shared store (`project --team-store`): per author and per project — blocks, questions, barriers, open incidents in 28 days |
 
 `./harness.sh metrics <repo>` adds weekly numbers from git: fix share, revert share, rework share (a fix of a file changed in the 14 days before), rule lines, ADRs.
 

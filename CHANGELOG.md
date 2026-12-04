@@ -4,6 +4,8 @@
 
 ### Added
 - README.en.md: the English README for teams outside Russia; links between the two versions.
+- Dashboard, team section: with a shared store (`project --team-store`) the events of the last 28 days per author and per project, with open incidents. It shows when there are 2+ authors or projects. Also in `--json`.
+- `errors`: names for B39, B40, B41.
 - Issue templates (English and Russian): false positive, missed attack (by damage class), install problem.
 
 ## [1.10.0] - 2026-12-04

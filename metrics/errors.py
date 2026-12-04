@@ -37,6 +37,7 @@ NAMES = {
     "B26": "CRLF in shell script", "B27": "script without exec bit",
     "B28": "guard-bypass (--no-verify)", "B29": "guard-remote-exec (curl | sh)", "B30": "guard-publish (deploy, publish)",
     "B31": "guard-credentials", "B32": "guard-generated (lock files)", "B33": "guard-self (hooks, settings)", "B38": "guard-syntax (heredoc, sed in code)",
+    "B39": "guard-mask (secret in test output)", "B40": "guard fail closed (no jq, no python)", "B41": "guard-work-loss (by repo state)",
     "B34": "check-test-deletion", "B35": "check-suppressions", "B36": "check-leftovers", "B37": "check-lockfile-sync",
 }
 
@@ -60,6 +61,7 @@ def load_events(dirs):
             try:
                 e = json.loads(line)
                 e["_ts"] = dt.datetime.strptime(e["ts"], "%Y-%m-%dT%H:%M:%SZ")
+                e["_author"] = f.stem.split("-", 3)[3] if f.stem.count("-") >= 3 else "?"  # events-YYYY-MM-<author>
                 out.append(e)
             except (ValueError, KeyError):
                 continue

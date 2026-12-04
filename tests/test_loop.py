@@ -237,6 +237,22 @@ def test_plugin_manifest_points_at_real_files():  # gap analysis B-14: MAH insta
         assert (ROOT / "skills" / s / "SKILL.md").is_file(), s
 
 
+def test_team_view_per_author_and_project():  # gap analysis B-13: the shared store of a team
+    import datetime as dt
+    import health
+    now = dt.datetime(2026, 12, 4)
+    t = now - dt.timedelta(days=2)
+    ev = [{"_ts": t, "_author": "ann", "repo": "shop", "barrier": "B05", "outcome": "blocked"},
+          {"_ts": t, "_author": "bob", "repo": "shop", "barrier": "B04", "outcome": "asked"},
+          {"_ts": t, "_author": "bob", "repo": "api", "barrier": "B06", "outcome": "blocked"},
+          {"_ts": now - dt.timedelta(days=60), "_author": "old", "repo": "api", "barrier": "B06", "outcome": "blocked"}]
+    tm = health.team(ev, [{"repo": "api", "status": "open"}], now)
+    a = {x["name"]: x for x in tm["authors"]}
+    p = {x["name"]: x for x in tm["projects"]}
+    assert set(a) == {"ann", "bob"} and (a["bob"]["blocked"], a["bob"]["asked"]) == (1, 1), a
+    assert p["api"]["open"] == 1 and p["shop"]["blocked"] == 1 and p["shop"]["asked"] == 1, p
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0

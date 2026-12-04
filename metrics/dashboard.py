@@ -323,6 +323,7 @@ def build(repos, n_weeks):
     return {
         "health": health.loop_health(incidents, now, HERE.parent),
         "barriers": health.barrier_quality(events, sessions, now, E.NAMES),
+        "team": health.team(events, incidents, now),
         "now": now, "weeks": rows, "loop": loop, "proactive": proactive.most_common(), "candidates": candidates,
         "sessions": sessions, "events": events, "incidents": incidents,
         "totals": {
@@ -468,6 +469,20 @@ def page(r):
     bq = "".join(f'<tr><td><b>{esc(b["barrier"])}</b></td><td>{esc(b["name"])}</td><td class="num">{b["blocked"]}</td><td class="num">{b["asked"]}</td>'
                  f'<td class="num">{fmt(b["allowed_share"])}</td><td>{esc(b["last"])}</td>'
                  f'<td><span class="pill {b["tone"]}">{esc(b["verdict"])}</span></td></tr>' for b in r["barriers"])         or '<tr><td colspan="7" class="muted">Пока нет срабатываний.</td></tr>'
+    tm = r["team"]
+    team_html = ""
+    if len(tm["authors"]) > 1 or len(tm["projects"]) > 1:  # one person, one project: the rest of the page says it all
+        trow = lambda x, extra: (f'<tr><td><b>{esc(x["name"])}</b></td><td class="num">{x["blocked"]}</td><td class="num">{x["asked"]}</td>'  # noqa: E731 -- reason: one row format for two tables
+                                 f'{extra}<td>{esc(x["barriers"])}</td><td>{esc(x["last"])}</td></tr>')
+        team_html = ('<h2>Команда: общее хранилище ошибок за 28 дней</h2><p class="lead">Из <code>.harness/errors/</code> '
+                     '(проектный режим с --team-store): ошибка одного агента — барьер для всех. Сессии остаются на машинах '
+                     'участников, поэтому здесь события и инциденты, без вызовов и денег.</p>'
+                     '<div class="charts"><div class="card scroll"><table><tr><th>Автор</th><th class="num">Остановлено</th>'
+                     '<th class="num">Вопросов</th><th>Барьеры</th><th>Последнее</th></tr>'
+                     + "".join(trow(x, "") for x in tm["authors"]) + '</table></div>'
+                     '<div class="card scroll"><table><tr><th>Проект</th><th class="num">Остановлено</th><th class="num">Вопросов</th>'
+                     '<th class="num">Открыто инц.</th><th>Барьеры</th><th>Последнее</th></tr>'
+                     + "".join(trow(x, f'<td class="num">{x["open"]}</td>') for x in tm["projects"]) + '</table></div></div>')
     money = (f'{fmt(t["rub"])} ₽ ({t["rate_src"]}, {fmt(round(t["rate"], 2))} ₽ за $)' if t["rate"] else t["rate_src"])
     summary = (f'{t["sessions"]} сессий, {fmt(t["calls"])} вызовов инструментов, {t["repos"]} проектов, '
                f'{t["events"]} событий барьеров, {t["incidents"]} инцидентов ({t["open"]} открыто), потрачено {money}')
@@ -475,7 +490,7 @@ def page(r):
         .replace("{{TILES}}", tiles).replace("{{CHARTS}}", charts).replace("{{LOOP}}", loop_rows) \
         .replace("{{LEARNED}}", str(t["learned"])).replace("{{HOLDING}}", str(t["holding"])).replace("{{LEAKED}}", str(t["leaked"])) \
         .replace("{{ENF}}", fmt(t["enforcement"])).replace("{{MACHINE}}", fmt(t["found_by_machine"])) \
-        .replace("{{PRO}}", pro).replace("{{CAND}}", cand).replace("{{WEEKS}}", wk)         .replace("{{HEALTH}}", health_tiles).replace("{{OPEN}}", open_rows).replace("{{BQ}}", bq)
+        .replace("{{PRO}}", pro).replace("{{CAND}}", cand).replace("{{WEEKS}}", wk)         .replace("{{HEALTH}}", health_tiles).replace("{{OPEN}}", open_rows).replace("{{BQ}}", bq).replace("{{TEAM}}", team_html)
 
 
 TEMPLATE = """<!doctype html>
@@ -552,6 +567,8 @@ th{font-weight:600;color:var(--ink2);font-size:12px}td.num,th.num{text-align:rig
 <h2>Следующие барьеры: повторяющиеся ошибки без защиты</h2>
 <p class="lead">Сигнатуры упавших вызовов за 14 дней, 3+ раза и в 2+ сессиях. Растёт за последнюю неделю — первый кандидат в инцидент и барьер.</p>
 <div class="card scroll"><table><tr><th>Сигнатура</th><th class="num">Раз</th><th class="num">Сессий</th><th class="num">Неделя до → последняя</th><th>Проекты</th></tr>{{CAND}}</table></div>
+
+{{TEAM}}
 
 <h2>По неделям</h2>
 <div class="card scroll"><table><tr><th>Неделя</th><th class="num">Сессий</th><th class="num">Вызовов</th><th class="num">Ошибок на 100</th>
@@ -636,7 +653,7 @@ def main() -> int:
         return evolve(r, Path(a.evolve).resolve(), a.dry_run, a.tasks_file)
     if a.json:
         print(json.dumps({"totals": r["totals"], "weeks": r["weeks"], "loop": r["loop"], "candidates": r["candidates"],
-                          "proactive": r["proactive"], "health": r["health"], "barriers": r["barriers"]}, ensure_ascii=False, indent=2))
+                          "proactive": r["proactive"], "health": r["health"], "barriers": r["barriers"], "team": r["team"]}, ensure_ascii=False, indent=2))
         return 0
     out = Path(a.out) if a.out else HH / "dashboard.html"
     out.parent.mkdir(parents=True, exist_ok=True)
