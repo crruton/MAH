@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.11.0] - 2026-12-04
 
 ### Added
 - README.en.md: the English README for teams outside Russia; links between the two versions.
