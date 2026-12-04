@@ -1,4 +1,6 @@
 .test_env_broker_state.json
+.harness/state/*.lock
+.harness/state/*.tmp
 __pycache__/
 loadtest/results/
 .claude/settings.local.json

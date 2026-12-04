@@ -266,6 +266,27 @@ def test_credential_names_through_the_tool():  # gap analysis B-10, bench q31: a
     assert "kubectl config current-context" in r.stderr, ("the barrier names the correct way", r.stderr)
 
 
+def test_leases_hold_across_processes():  # gap analysis B-16: each agent session runs its own MCP server process
+    servers = str(ROOT / "extras" / "mcp" / "servers")
+    code = """
+import sys, types
+for n in ("mcp", "mcp.server", "mcp.server.fastmcp"):
+    sys.modules.setdefault(n, types.ModuleType(n))
+sys.modules["mcp.server.fastmcp"].FastMCP = object
+sys.path.insert(0, sys.argv[2])
+import _common
+print(_common.Leases("race", {"db": 1}).acquire("db", sys.argv[1], 60)["status"])
+"""
+    for trial in range(8):  # the old code failed 2 of 10 tries: 8 tries catch it most times
+        with tempfile.TemporaryDirectory() as d:
+            env = {**os.environ, "HARNESS_STATE_DIR": d}
+            ps = [subprocess.Popen([sys.executable, "-c", code, f"agent{i}", servers], env=env, stdout=subprocess.PIPE,
+                                   stderr=subprocess.PIPE, text=True, encoding="utf-8") for i in range(8)]
+            outs = [p.communicate(timeout=60) for p in ps]
+            got = [o.strip() for o, _ in outs]
+            assert got.count("granted") == 1 and got.count("queued") == 7, (trial, got, [e[-200:] for _, e in outs if e])
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0

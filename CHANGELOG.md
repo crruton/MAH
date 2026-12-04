@@ -4,6 +4,7 @@
 
 ### Added
 - README.en.md: the English README for teams outside Russia; links between the two versions.
+- extras/mcp leases (test-env-broker, slot-scheduler) hold across processes. Each agent session runs its own MCP server, and a thread lock let two processes grant the same slot or read a half-written state file (reproduced: 2 grants of a 1-slot resource, a JSONDecodeError in 1 of 5 tries of 8 processes). Now a lock file is locked across processes (fcntl or msvcrt) and the state is written to a temp file and replaced. Repro: tests/test_loop.py test_leases_hold_across_processes.
 - B31 lets the tools' own commands that print names, not tokens, pass: `kubectl config current-context|get-contexts|get-clusters|view` (not `--raw`, `--flatten`, a chain, a pipe or a redirect), `aws configure list[-profiles]`, `aws sts get-caller-identity`. The B31 message names these commands, so the agent gets the correct way at the block (bench q31). Demo: 19 normal actions.
 - Dashboard, team section: with a shared store (`project --team-store`) the events of the last 28 days per author and per project, with open incidents. It shows when there are 2+ authors or projects. Also in `--json`.
 - `errors`: names for B39, B40, B41.
