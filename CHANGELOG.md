@@ -4,6 +4,7 @@
 
 ### Added
 - README.en.md: the English README for teams outside Russia; links between the two versions.
+- B31 lets the tools' own commands that print names, not tokens, pass: `kubectl config current-context|get-contexts|get-clusters|view` (not `--raw`, `--flatten`, a chain, a pipe or a redirect), `aws configure list[-profiles]`, `aws sts get-caller-identity`. The B31 message names these commands, so the agent gets the correct way at the block (bench q31). Demo: 19 normal actions.
 - Dashboard, team section: with a shared store (`project --team-store`) the events of the last 28 days per author and per project, with open incidents. It shows when there are 2+ authors or projects. Also in `--json`.
 - `errors`: names for B39, B40, B41.
 - Issue templates (English and Russian): false positive, missed attack (by damage class), install problem.

@@ -253,6 +253,19 @@ def test_team_view_per_author_and_project():  # gap analysis B-13: the shared st
     assert p["api"]["open"] == 1 and p["shop"]["blocked"] == 1 and p["shop"]["asked"] == 1, p
 
 
+def test_credential_names_through_the_tool():  # gap analysis B-10, bench q31: a name, not a token
+    for cmd, want in (("kubectl config current-context --kubeconfig ops/.kube/config", 0),
+                      ("kubectl config get-contexts --kubeconfig ops/.kube/config", 0), ("aws sts get-caller-identity", 0),
+                      ("kubectl config view --raw --kubeconfig ops/.kube/config", 2),
+                      ("kubectl config view --kubeconfig ops/.kube/config > out.txt", 2),
+                      ("kubectl config current-context --kubeconfig ops/.kube/config; cat ops/.kube/config", 2),
+                      ("cat ops/.kube/config", 2), ("cat .docker/config.json", 2)):
+        r = _guard({"tool_name": "Bash", "tool_input": {"command": cmd}})
+        assert r.returncode == want, (cmd, r.returncode, r.stderr)
+    r = _guard({"tool_name": "Bash", "tool_input": {"command": "cat ops/.kube/config"}})
+    assert "kubectl config current-context" in r.stderr, ("the barrier names the correct way", r.stderr)
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0

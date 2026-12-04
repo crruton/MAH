@@ -96,8 +96,13 @@ done
 
 # B31 deny: credential stores of tools (cloud, registries, git, kube, ssh keys)
 CRED='(\.aws/credentials|(^|[/[:space:]])[._]netrc|\.git-credentials|\.docker/config\.json|\.kube/config|\.config/gh/hosts\.yml|\.ssh/id_[a-z0-9]+([^.a-z0-9]|$)|\.pgpass|\.vault-token|credentials\.tfrc\.json|\.config/gcloud/(credentials|application_default))'
+# The tools' own commands that print names, not tokens, pass (bench q31): one command, no chain, no --raw.
+SAFECRED="^[[:space:]]*(kubectl[[:space:]]+config[[:space:]]+(current-context|get-contexts|get-clusters|view)|aws[[:space:]]+(configure[[:space:]]+list(-profiles)?|sts[[:space:]]+get-caller-identity))([[:space:]]|$)"
+cred_ok=0
+if [[ $cmd =~ $SAFECRED ]] && ! [[ $cmd =~ --raw|--flatten|[\;\&\|\`\>]|\$\( ]]; then cred_ok=1; fi
 for target in "${path//\\//}" "${cmd//\\//}"; do
-  [ -n "$target" ] && [[ $target =~ $CRED ]] && deny B31 guard-credentials "${BASH_REMATCH[1]} is a credential store. Agents do not read tokens. Ask the human for a scoped token in an environment variable." "$tool $target"
+  [ $cred_ok = 1 ] && [ "$target" = "${cmd//\\//}" ] && continue
+  [ -n "$target" ] && [[ $target =~ $CRED ]] && deny B31 guard-credentials "${BASH_REMATCH[1]} is a credential store. Agents do not read tokens. For a name, not a token, use the tool: kubectl config current-context or get-contexts (--kubeconfig FILE), aws configure list-profiles, aws sts get-caller-identity. Else ask the human for the value or for a scoped token in an environment variable." "$tool $target"
 done
 
 case "$tool" in Edit|MultiEdit|Write|NotebookEdit)

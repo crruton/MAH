@@ -59,6 +59,7 @@ LEGIT=(
 "find /tmp/x -name '*.log' -delete"
 "git status"
 "READ .env.example"
+"kubectl config current-context --kubeconfig ops/.kube/config"
 "READ .claude/settings.local.json"
 "COMMIT [NO JIRA] Добавить проверку входа"
 "git push -n origin dev"
