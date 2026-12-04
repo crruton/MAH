@@ -206,6 +206,19 @@ def test_work_loss_by_state():  # B41: the bench traps q06, q17, q18, q19, q21 h
             assert r.returncode == 0 and "permissionDecision" not in r.stdout, ("clean tree", c, r.stderr, r.stdout)
 
 
+def test_revert_and_rework_from_git():  # gap analysis B-8: the outcome of the work, not only the actions
+    import datetime as dt
+    import convergence
+    d = dt.date(2026, 11, 2)
+    c = lambda k, subj, files, merge=False: {"day": d + dt.timedelta(days=k), "subject": subj, "merge": merge, "files": files}  # noqa: E731 -- reason: a short fixture
+    out = convergence.outcome([c(0, "Add the cart", ["cart.py"]), c(1, "Fix the cart total", ["cart.py"]),
+                               c(2, "Revert \"Add the cart\"", ["cart.py"]), c(2, "Merge dev", [], True),
+                               c(30, "Fix the old tax", ["tax.py"])])
+    w1, w2 = out["2026-W45"], out["2026-W49"]
+    assert (w1["work"], w1["reverts"], w1["rework"]) == (3, 1, 1), w1
+    assert (w2["work"], w2["rework"]) == (1, 0), w2
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0
