@@ -3,7 +3,10 @@
 ## [Unreleased]
 
 ### Added
-- B40, fail closed: without jq the guard reads the hook JSON with python and keeps every barrier, B39 masking included. Without jq and python it asks the human about each action. Before, the hook allowed all actions silently when jq was missing. Repro: tests/test_loop.py test_guard_without_jq_keeps_the_barriers, demo B40. 38 attacks, 18 normal actions.
+- B40, fail closed: without jq the guard reads the hook JSON with python and keeps every barrier, B39 masking included (about 2x slower: ~250 ms per call on Windows against ~110 ms with jq). Without jq and python it asks the human about each action. Before, the hook allowed all actions silently when jq was missing. Repro: tests/test_loop.py test_guard_without_jq_keeps_the_barriers, demo B40. 38 attacks, 18 normal actions.
+- Dashboard, "Крутится ли петля": time to barrier (median, p90), open and overdue incidents, Harness² steps (with a gate decision, accepted, adopted), days since the last bench. metrics/health.py.
+- Dashboard, "Качество барьеров": per barrier the blocks, the questions, the share of questions the human allowed (an estimate: no rejection in the same session within 10 minutes), the last event and a verdict (narrow it, check its cost). Also in `--json`.
+- `budget` prints p50, p95 and p99 of each hook over 20 runs, not one median.
 - `h2 learn`: the lessons of a step that the gate rejected go to h2/library/lessons.md with the gate numbers. The rules do not change. Before, the library learned only from accepted steps.
 
 ### Changed

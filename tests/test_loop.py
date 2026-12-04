@@ -157,6 +157,26 @@ def test_bare_bash_through_a_variable_fails_the_gate():  # INC-2026-11-06-12
         assert r.returncode == 1 and "B22" in r.stderr, (r.returncode, r.stderr)
 
 
+def test_loop_health_and_barrier_quality():  # gap analysis B-6, B-7: a loop that does not turn must not look green
+    import datetime as dt
+    import health
+    now = dt.datetime(2026, 12, 4)
+    inc = [{"id": "INC-1", "status": "closed", "date": "2026-11-01", "closed": "2026-11-03"},
+           {"id": "INC-2", "status": "open", "date": "2026-11-06", "closed": "", "title": "t", "repo": "r"},
+           {"id": "INC-3", "status": "open", "date": "2026-12-02", "closed": "", "title": "t", "repo": "r"}]
+    with tempfile.TemporaryDirectory() as d:
+        h = health.loop_health(inc, now, Path(d))
+    assert h["ttb_median"] == 2 and h["overdue"] == 1 and h["open"][0]["id"] == "INC-2", h
+    assert h["h2_steps"] == 0 and h["h2_days_since"] is None and h["bench_days_since"] is None, h
+    t = dt.datetime(2026, 12, 1, 10)
+    ev = [{"barrier": "B04", "outcome": "asked", "session": "s1", "_ts": t + dt.timedelta(hours=k)} for k in range(6)]
+    ev += [{"barrier": "B30", "outcome": "asked", "session": "s2", "_ts": t}, {"barrier": "B05", "outcome": "blocked", "_ts": t}]
+    ses = [{"id": "s1", "rej_ts": []}, {"id": "s2", "rej_ts": [t + dt.timedelta(minutes=1)]}]
+    q = {b["barrier"]: b for b in health.barrier_quality(ev, ses, now)}
+    assert q["B04"]["allowed_share"] == 100 and "сузить" in q["B04"]["verdict"], q["B04"]
+    assert q["B30"]["denied"] == 1 and q["B05"]["blocked"] == 1, (q["B30"], q["B05"])
+
+
 if __name__ == "__main__":
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_")]
     failed = 0
