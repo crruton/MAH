@@ -26,6 +26,10 @@ JSON=jq
 if [ -n "${HARNESS_JSON:-}" ] || ! command -v jq >/dev/null 2>&1; then JSON=python; fi
 [ "${HARNESS_JSON:-}" = none ] && PYJ=""
 if [ $JSON = python ] && [ -z "$PYJ" ]; then
+  if [ "${HARNESS_RUNTIME:-}" = codex ] || [[ $input =~ \"turn_id\"[[:space:]]*: ]]; then  # Codex: "ask" would run the action
+    echo "MAH barriers are off: jq and python are not installed. Install jq (B40)." >&2
+    exit 2
+  fi
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' \
     "MAH barriers are off: jq and python are not installed. Install jq, then allow this action (B40)."
   exit 0
@@ -45,6 +49,28 @@ f = [s(d.get("tool_name")), re.sub("[\n\x1f]", " ", s(t.get("command"))),
 sys.stdout.buffer.write(("\x1f".join(f) + "\n").encode("utf-8"))')
 fi
 session=${session%$'\r'}   # jq on Windows ends the line with CRLF
+
+# Codex CLI sends the same PreToolUse JSON with a turn_id (openai/codex hooks/src/events/pre_tool_use.rs).
+# Two differences: Codex does not support "ask" (it fails open, the action runs), and a file edit is
+# apply_patch with the patch text in tool_input.command. HARNESS_RUNTIME=codex forces this mode (tests).
+RUNTIME=claude
+if [ "${HARNESS_RUNTIME:-}" = codex ] || [[ $input =~ \"turn_id\"[[:space:]]*: ]]; then RUNTIME=codex; fi
+if [ $RUNTIME = codex ] && [ "$tool" = apply_patch ]; then
+  # check each file of the patch as an edit; the patch text is code, not a shell command
+  if [ $JSON = jq ]; then patch=$(jq -r '.tool_input.command // .tool_input.patch // .tool_input.input // ""' <<< "$input")
+  else patch=$(pyj '
+import json, sys
+t = json.loads(sys.stdin.buffer.read().decode("utf-8")).get("tool_input") or {}
+v = t.get("command") or t.get("patch") or t.get("input") or ""
+sys.stdout.buffer.write((v if isinstance(v, str) else "").encode("utf-8"))'); fi
+  while IFS= read -r f; do
+    f=${f%$'\r'}; f=${f//\\//}; f=${f//\"/}
+    [ -n "$f" ] || continue
+    out=$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"},"session_id":"%s"}' "$f" "$session" \
+          | HARNESS_RUNTIME=codex bash "${BASH_SOURCE[0]}" 2>&1 >/dev/null) || { echo "$out" >&2; exit 2; }
+  done < <(printf '%s\n' "$patch" | sed -nE 's/^\*\*\* (Add|Update|Delete) File: (.*)$/\2/p; s/^\*\*\* Move to: (.*)$/\1/p')
+  exit 0
+fi
 
 HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 log() { # log <barrier> <name> <outcome> <detail>
@@ -72,6 +98,12 @@ print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permiss
   fi
 }
 ask() {
+  if [ "$RUNTIME" = codex ]; then
+    # Codex runs the action when a hook answers "ask", so an ask here is a deny. B04 (a full test run)
+    # is about cost, not damage: it passes.
+    [ "$1" = B04 ] && { [ -n "$MASKED" ] && decide allow "MAH: test output masked (B39)"; exit 0; }
+    deny "$1" "$2" "${3//\"/\'}. MAH would ask a human here; Codex hooks cannot ask, so run it yourself if it is right" "$4"
+  fi
   log "$1" "$2" asked "$4"
   decide ask "${3//\"/\'} ($2)"
   exit 0

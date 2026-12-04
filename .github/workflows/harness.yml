@@ -74,7 +74,12 @@ jobs:
           test "$(grep -c harness/AGENTS.md "$CLAUDE_CONFIG_DIR/CLAUDE.md")" = 1
           ./harness.sh doctor
           ./harness.sh budget
+          export CODEX_HOME=$(mktemp -d)
+          echo '{"hooks":{"SessionStart":[{"hooks":[{"type":"command","command":"echo mine"}]}]}}' > "$CODEX_HOME/hooks.json"
+          ./harness.sh install --codex && ./harness.sh install --codex
+          python -c "import json,sys; d=json.load(open(sys.argv[1]))['hooks']; assert len(d['PreToolUse'])==1 and d['SessionStart'], d" "$CODEX_HOME/hooks.json"
           ./harness.sh uninstall --purge
+          python -c "import json,sys; d=json.load(open(sys.argv[1]))['hooks']; assert 'PreToolUse' not in d and d['SessionStart'], d" "$CODEX_HOME/hooks.json"
           python -c "import json,sys; a=json.load(open('/tmp/before.json')); b=json.load(open(sys.argv[1])); assert a==b, (a,b)" "$CLAUDE_CONFIG_DIR/settings.json"
           ! grep -q harness/AGENTS.md "$CLAUDE_CONFIG_DIR/CLAUDE.md"
           test ! -e "$CLAUDE_CONFIG_DIR/skills/error-to-rule"

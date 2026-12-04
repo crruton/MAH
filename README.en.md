@@ -74,7 +74,7 @@ Each block is one more question to a human. So a deny is only for what git canno
 | **Mask** | B39: a command of only tests and reads in a repository with secret files, e.g. `cd DIR && cat CLAUDE.md && pytest 2>&1 \| tail` | a failed test prints what it read. The output goes through a filter that replaces secret values and known token formats with `***`; the exit code stays |
 | **Allow** | everything else: `rm -rf build`, `docker compose down -v`, `git push origin dev`, `terraform plan`, `.env.example` | normal work |
 
-The checks see commands inside `sh -c`, `bash -c`, `python -c`. "Ask" is the Claude Code hook answer `permissionDecision: "ask"`: the agent does not hit a wall, the human decides with one key. Without `jq` the hook reads JSON with Python; without `jq` and Python it asks about each action (B40, fail closed) and never allows all silently. OpenCode gets the same `guard.sh` through the plugin `hooks/opencode-guard.js`.
+The checks see commands inside `sh -c`, `bash -c`, `python -c`. "Ask" is the Claude Code hook answer `permissionDecision: "ask"`: the agent does not hit a wall, the human decides with one key. Without `jq` the hook reads JSON with Python; without `jq` and Python it asks about each action (B40, fail closed) and never allows all silently. OpenCode gets the same `guard.sh` through the plugin `hooks/opencode-guard.js`. **Codex CLI:** `./harness.sh install --codex` adds `guard.sh` to `~/.codex/hooks.json` (other hooks stay, backup first). Codex has no "ask" (a hook that answers "ask" lets the action run), so under Codex the guard denies what it would ask about, except B04; `apply_patch` edits are checked by their file paths. Codex runs a new hook after you trust it in `/hooks`.
 
 ## Error store and statistics
 

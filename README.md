@@ -71,6 +71,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 |---|---|---|
 | `claude-…` (имя модели без провайдера) | Claude Code: `CLAUDE.md`, `.claude/` | хук `guard.sh` |
 | `deepseek/…`, `openrouter/…`, `groq/…`, `ollama/…` | OpenCode: `AGENTS.md`, `.opencode/` | тот же `guard.sh` через плагин `hooks/opencode-guard.js` |
+| Codex CLI | `./harness.sh install --codex` → `~/.codex/hooks.json` | тот же `guard.sh`; у Codex нет «спросить» (хук с `ask` Codex пропускает), поэтому то, о чём MAH спросил бы, под Codex запрещено, кроме B04. Правки `apply_patch` проверяются по путям файлов. Новый хук Codex запускает после доверия в `/hooks` |
 
 ## CI в этом репозитории
 
