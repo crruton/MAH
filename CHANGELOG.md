@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.10.0] - 2026-12-04
 
 ### Added
 - MAH installs as a Claude Code plugin: `/plugin marketplace add crruton/MAH`, `/plugin install mah@mah`. The repository is the plugin and its marketplace (.claude-plugin/, hooks/hooks.json); the hooks find the collector next to them, so the error store works with no global install. ~169 tokens per session. `doctor` warns when the plugin and `./harness.sh install` are both installed.
