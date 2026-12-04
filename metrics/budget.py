@@ -116,14 +116,16 @@ def hooks(runs: int, cwd: Path):
             subprocess.run([bash, str(h)], input=json.dumps(sample), cwd=cwd, capture_output=True, text=True,
                            encoding="utf-8", env=dict(os.environ, HARNESS_ERRORS="0"))
             ms.append((time.perf_counter() - t0) * 1000)
-        rows.append((name, round(statistics.median(ms))))
+        ms.sort()
+        q = lambda p: round(ms[min(len(ms) - 1, round(p * (len(ms) - 1)))])  # noqa: E731 -- reason: a percentile of the sorted list
+        rows.append((name, q(0.5), q(0.95), q(0.99)))
     return rows
 
 
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default="")
-    ap.add_argument("--runs", type=int, default=7)
+    ap.add_argument("--runs", type=int, default=20)
     a = ap.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     repo = Path(a.repo).resolve() if a.repo else None
@@ -147,10 +149,11 @@ def main() -> int:
     if other:
         print(f"  (not ours: {len(other)} other skills, {sum(t for _, t in other)} tokens)")
     print("\n## Latency on each tool call")
-    for n, ms in h_rows:
-        print(f"  {n:<26} {ms:>4} ms")
+    print(f"  {'hook':<26} {'p50':>5} {'p95':>5} {'p99':>5}  ms, {a.runs} runs")
+    for n, p50, p95, p99 in h_rows:
+        print(f"  {n:<26} {p50:>5} {p95:>5} {p99:>5}")
     if h_rows:
-        print(f"  total                      {sum(ms for _, ms in h_rows):>4} ms")
+        print(f"  {'total':<26} {sum(r[1] for r in h_rows):>5} {sum(r[2] for r in h_rows):>5} {sum(r[3] for r in h_rows):>5}")
     else:
         print("  no hooks: run bash install.sh")
     print("\nCompare with what the barriers stopped and how often they asked you: ./harness.sh errors")

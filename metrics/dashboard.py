@@ -36,6 +36,7 @@ HERE = Path(__file__).resolve().parent
 for p in (HERE, HERE.parent / "gates"):
     sys.path.insert(0, str(p))
 import errors as E  # noqa: E402
+import health  # noqa: E402 -- reason: the import needs sys.path set above
 try:
     from collect import mask  # noqa: E402
 except ImportError:
@@ -129,7 +130,8 @@ def load_sessions(root: Path):
                     continue
                 file_sids[sid] += 1
                 s = S.setdefault(sid, {"id": sid, "start": None, "end": None, "repo": "", "cwd": "", "calls": 0, "errors": 0,
-                                       "rejected": 0, "blocked": 0, "prompts": 0, "tokens": 0, "cost": 0.0, "lines": 0, "active": 0.0, "sigs": []})
+                                       "rejected": 0, "blocked": 0, "prompts": 0, "tokens": 0, "cost": 0.0, "lines": 0, "active": 0.0, "sigs": [],
+                                       "rej_ts": []})
                 t = ts(e.get("timestamp", ""))
                 if t:
                     s["start"] = min(s["start"] or t, t)
@@ -166,6 +168,7 @@ def load_sessions(root: Path):
                         msg = text_of(b.get("content"))
                         if REJECT.search(msg):
                             s["rejected"] += 1
+                            s["rej_ts"].append(t)
                         elif BLOCKED.search(msg):
                             s["blocked"] += 1
                         else:
@@ -318,6 +321,8 @@ def build(repos, n_weeks):
     found = collections.Counter((i.get("found") or "").lower() for i in incidents)
     machine = sum(v for k, v in found.items() if k in ("barrier", "gate", "hook", "ci", "test", "dashboard"))
     return {
+        "health": health.loop_health(incidents, now, HERE.parent),
+        "barriers": health.barrier_quality(events, sessions, now, E.NAMES),
         "now": now, "weeks": rows, "loop": loop, "proactive": proactive.most_common(), "candidates": candidates,
         "sessions": sessions, "events": events, "incidents": incidents,
         "totals": {
@@ -442,6 +447,27 @@ def page(r):
                  f'<td class="num">{fmt(w["tool_error_rate"])}</td><td class="num">{w["blocked"]}</td><td class="num">{w["asked"]}</td>'
                  f'<td class="num">{fmt(w["tokens_per_session"])}</td><td class="num">{fmt(w["cost_per_session"])}</td><td class="num">{fmt(w["cost_week"])}</td>'
                  f'<td class="num">{w["incidents"]}</td><td class="num">{w["new_classes"]}</td></tr>' for w in rows)
+    hl = r["health"]
+    days = lambda v: "нет данных" if v is None else f"{v} дн."  # noqa: E731 -- reason: a one-line formatter
+    health_tiles = "".join(
+        f'<div class="tile"><div class="t-title">{esc(a)}</div><div class="t-value">{esc(b)}</div><div class="t-note">{esc(c)}</div>'
+        f'<span class="pill {d}">{esc(e)}</span></div>' for a, b, c, d, e in (
+            ("Время до барьера, медиана", days(hl["ttb_median"]), f'p90 {days(hl["ttb_p90"])}, закрыто {hl["ttb_n"]}',
+             "good" if (hl["ttb_median"] or 0) <= 2 else "warning", "цель ≤ 2 дн."),
+            ("Открытых инцидентов", str(len(hl["open"])), f'просрочено (> {health.OVERDUE_DAYS} дн.): {hl["overdue"]}',
+             "critical" if hl["overdue"] else "good", "цель: 0 просроченных"),
+            ("Шаги Harness²", f'{hl["h2_steps"]}', f'принято gate: {hl["h2_accepted"]}, слито: {hl["h2_adopted"]}',
+             "neutral" if hl["h2_days_since"] is None else ("warning" if hl["h2_days_since"] > 8 else "good"),
+             f'последний: {days(hl["h2_days_since"])} назад' if hl["h2_days_since"] is not None
+             else "не настроено: нужен свой ключ, ./harness.sh h2 auto"),
+            ("Свежесть бенча", days(hl["bench_days_since"]), "последний замер харнеса на задачах с проверками",
+             "neutral" if hl["bench_days_since"] is None else ("warning" if hl["bench_days_since"] > 30 else "good"),
+             "не настроено: ./harness.sh bench run" if hl["bench_days_since"] is None else "цель ≤ 30 дн.")))
+    open_rows = "".join(f'<tr><td><b>{esc(o["id"])}</b><br><span class="muted">{esc(o["title"][:70])}</span></td><td>{esc(o["repo"])}</td>'
+                        f'<td class="num">{o["age"]}</td></tr>' for o in hl["open"])         or '<tr><td colspan="3" class="muted">Открытых инцидентов нет.</td></tr>'
+    bq = "".join(f'<tr><td><b>{esc(b["barrier"])}</b></td><td>{esc(b["name"])}</td><td class="num">{b["blocked"]}</td><td class="num">{b["asked"]}</td>'
+                 f'<td class="num">{fmt(b["allowed_share"])}</td><td>{esc(b["last"])}</td>'
+                 f'<td><span class="pill {b["tone"]}">{esc(b["verdict"])}</span></td></tr>' for b in r["barriers"])         or '<tr><td colspan="7" class="muted">Пока нет срабатываний.</td></tr>'
     money = (f'{fmt(t["rub"])} ₽ ({t["rate_src"]}, {fmt(round(t["rate"], 2))} ₽ за $)' if t["rate"] else t["rate_src"])
     summary = (f'{t["sessions"]} сессий, {fmt(t["calls"])} вызовов инструментов, {t["repos"]} проектов, '
                f'{t["events"]} событий барьеров, {t["incidents"]} инцидентов ({t["open"]} открыто), потрачено {money}')
@@ -449,7 +475,7 @@ def page(r):
         .replace("{{TILES}}", tiles).replace("{{CHARTS}}", charts).replace("{{LOOP}}", loop_rows) \
         .replace("{{LEARNED}}", str(t["learned"])).replace("{{HOLDING}}", str(t["holding"])).replace("{{LEAKED}}", str(t["leaked"])) \
         .replace("{{ENF}}", fmt(t["enforcement"])).replace("{{MACHINE}}", fmt(t["found_by_machine"])) \
-        .replace("{{PRO}}", pro).replace("{{CAND}}", cand).replace("{{WEEKS}}", wk)
+        .replace("{{PRO}}", pro).replace("{{CAND}}", cand).replace("{{WEEKS}}", wk)         .replace("{{HEALTH}}", health_tiles).replace("{{OPEN}}", open_rows).replace("{{BQ}}", bq)
 
 
 TEMPLATE = """<!doctype html>
@@ -491,6 +517,11 @@ th{font-weight:600;color:var(--ink2);font-size:12px}td.num,th.num{text-align:rig
 <h2>Последние 4 недели против 4 предыдущих</h2>
 <div class="tiles">{{TILES}}</div>
 
+<h2>Крутится ли петля</h2>
+<p class="lead">Петля барьеров работает без ключей и без денег: здесь видно, как быстро ошибка становится барьером и не висят ли открытые инциденты. Шаги Harness² и бенч — по желанию, на вашем ключе.</p>
+<div class="tiles">{{HEALTH}}</div>
+<div class="card scroll" style="margin-top:10px"><table><tr><th>Открытый инцидент</th><th>Проект</th><th class="num">Дней открыт</th></tr>{{OPEN}}</table></div>
+
 <h2>Петля: что происходит с ошибкой</h2>
 <div class="flow">
 <div><b>Поймать</b>барьер, гейт или упавший вызов пишет событие в хранилище</div>
@@ -509,6 +540,10 @@ th{font-weight:600;color:var(--ink2);font-size:12px}td.num,th.num{text-align:rig
 <th class="num">Попыток за 28 дн. до</th><th class="num">после</th><th>Состояние</th></tr>{{LOOP}}</table></div>
 
 <div class="charts" style="margin-top:10px">{{CHARTS}}</div>
+
+<h2>Качество барьеров</h2>
+<p class="lead">Каждый вопрос барьера отвлекает человека. «Человек разрешил» — вопрос, после которого в той же сессии за 10 минут не было отказа (это оценка). Барьер, которому человек почти всегда разрешает, нужно сузить; барьер, который молчит месяц, нужно проверить: стоит ли он своих токенов и миллисекунд (./harness.sh budget).</p>
+<div class="card scroll"><table><tr><th>Барьер</th><th>Что</th><th class="num">Остановлено</th><th class="num">Вопросов</th><th class="num">Человек разрешил, %</th><th>Последнее</th><th>Вывод</th></tr>{{BQ}}</table></div>
 
 <h2>Ошибки, которых не было: барьеры без инцидента</h2>
 <p class="lead">Барьер поставлен заранее, по типовым ошибкам агентов, а не после своей. Каждое срабатывание — ошибка, которую не пришлось пережить.</p>
@@ -601,7 +636,7 @@ def main() -> int:
         return evolve(r, Path(a.evolve).resolve(), a.dry_run, a.tasks_file)
     if a.json:
         print(json.dumps({"totals": r["totals"], "weeks": r["weeks"], "loop": r["loop"], "candidates": r["candidates"],
-                          "proactive": r["proactive"]}, ensure_ascii=False, indent=2))
+                          "proactive": r["proactive"], "health": r["health"], "barriers": r["barriers"]}, ensure_ascii=False, indent=2))
         return 0
     out = Path(a.out) if a.out else HH / "dashboard.html"
     out.parent.mkdir(parents=True, exist_ok=True)

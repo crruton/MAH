@@ -21,7 +21,7 @@ from pptx.util import Inches, Pt
 
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE / "assets"
-REPO = "github.com/crruton/self-harness"
+REPO = "github.com/crruton/MAH"
 
 # colors of the template: black background, HighLoad red, the diagram palette of the template
 BLACK, WHITE, MUTED = "000000", "FFFFFF", "A7A7A7"

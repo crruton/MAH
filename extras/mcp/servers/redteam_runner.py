@@ -1,7 +1,7 @@
 """redteam-runner: attack the barriers with known bypass methods (was: adversarial-runner).
 
 Forbids: nothing. It runs attacks on a throwaway repository, so the real repository is safe.
-Env: HARNESS_KIT is the self-harness folder (default: two levels up from this file).
+Env: HARNESS_KIT is the MAH folder (default: two levels up from this file).
 """
 import sys
 from pathlib import Path

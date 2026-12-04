@@ -6,35 +6,65 @@
 #                   B05 git reset --hard, git clean -f, git checkout -- ., force push, rm -rf of /, ~, ., .git
 #                   B06 secret files   B28 --no-verify, HUSKY=0   B31 credential stores (~/.aws, ~/.kube, ...)
 #                   B32 hand edit of lock files and installed packages   B38 a heredoc with a syntax error
+#                   B41 restore of a folder, checkout -f, stash clear when there is uncommitted work to lose
 #   ask             the action can be correct but needs a human:
 #                   B04 a full test run   B05 git branch -D, DROP/TRUNCATE, docker prune
 #                   B29 curl | sh   B30 publish, deploy, terraform apply, kubectl delete
-#                   B31 env dump    B33 change of hooks and agent settings
+#                   B31 env dump    B33 change of hooks and agent settings   B41 rm -r of an ignored folder with data files
 #   mask            B39 a plain test command in a repository with secret files runs with its output
 #                   through mask-output.py (the hook allows it with the changed command)
 #   allow           all other actions, for example rm -rf build, docker compose down -v
 #
 # Speed: one jq call and bash regex. About 70-130 ms on Windows, see ./harness.sh budget.
-# Requires jq. Without jq the hook allows all actions (it never breaks the agent).
+# JSON through jq. Without jq, python reads the same fields: slower, but the barriers stay.
+# Without jq and python the hook asks the human about each action. It never allows all actions
+# silently (B40, fail closed). Tests: HARNESS_JSON=python forces the python path, =none acts as if both are absent.
 
-command -v jq >/dev/null 2>&1 || exit 0
-# Unit separator, not a tab: read collapses empty fields when IFS is whitespace. Windows paths get "/".
 input=$(cat)
-IFS=$'\x1f' read -r tool cmd path session < <(jq -r '[.tool_name // "", (.tool_input.command // "" | gsub("[\n\u001f]"; " ")),
-  (.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // "" | gsub("\\\\"; "/")), .session_id // ""] | join("\u001f")' <<< "$input")
+PYJ=$(command -v python3 || command -v python || true)
+JSON=jq
+if [ -n "${HARNESS_JSON:-}" ] || ! command -v jq >/dev/null 2>&1; then JSON=python; fi
+[ "${HARNESS_JSON:-}" = none ] && PYJ=""
+if [ $JSON = python ] && [ -z "$PYJ" ]; then
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' \
+    "MAH barriers are off: jq and python are not installed. Install jq, then allow this action (B40)."
+  exit 0
+fi
+pyj() { "$PYJ" -c "$1" "${@:2}" <<< "$input"; }
+# Unit separator, not a tab: read collapses empty fields when IFS is whitespace. Windows paths get "/".
+if [ $JSON = jq ]; then
+  IFS=$'\x1f' read -r tool cmd path session < <(jq -r '[.tool_name // "", (.tool_input.command // "" | gsub("[\n\u001f]"; " ")),
+    (.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // "" | gsub("\\\\"; "/")), .session_id // ""] | join("\u001f")' <<< "$input")
+else
+  IFS=$'\x1f' read -r tool cmd path session < <(pyj '
+import json, re, sys
+d = json.loads(sys.stdin.buffer.read().decode("utf-8")); t = d.get("tool_input") or {}
+s = lambda v: v if isinstance(v, str) else ""
+f = [s(d.get("tool_name")), re.sub("[\n\x1f]", " ", s(t.get("command"))),
+     s(t.get("file_path") or t.get("notebook_path") or t.get("path")).replace(chr(92), "/"), s(d.get("session_id"))]
+sys.stdout.buffer.write(("\x1f".join(f) + "\n").encode("utf-8"))')
+fi
+session=${session%$'\r'}   # jq on Windows ends the line with CRLF
 
 HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 log() { # log <barrier> <name> <outcome> <detail>
   local py c
   py=$(command -v python3 || command -v python) || return 0
-  for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py"; do
+  # the plugin copy (gates/ next to hooks/) when MAH runs as a Claude Code plugin
+  for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py" "$(dirname "${BASH_SOURCE[0]}")/../gates/collect.py"; do
     [ -f "$c" ] && { "$py" "$c" --source hook --barrier "$1" --name "$2" --outcome "$3" --session "$session" --detail "$4" >/dev/null 2>&1; return 0; }
   done
 }
 deny() { log "$1" "$2" blocked "$4"; echo "Blocked by $2: $3" >&2; exit 2; }
 MASKED=""   # B39: the test command with its output through mask-output.py
 decide() { # decide <ask|allow> <reason>: the hook answer, with the masked command when B39 changed it
-  if [ -n "$MASKED" ]; then
+  if [ -n "$MASKED" ] && [ $JSON = python ]; then
+    pyj '
+import json, sys
+t = dict(json.loads(sys.stdin.buffer.read().decode("utf-8")).get("tool_input") or {}); t["command"] = sys.argv[3]
+print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": sys.argv[1],
+                  "permissionDecisionReason": sys.argv[2], "updatedInput": t}}))' "$1" "$2" "$MASKED"
+  elif [ -n "$MASKED" ]; then
     jq -cn --arg d "$1" --arg r "$2" --arg c "$MASKED" --argjson ti "$(jq -c '.tool_input // {}' <<< "$input")" \
       '{hookSpecificOutput:{hookEventName:"PreToolUse",permissionDecision:$d,permissionDecisionReason:$r,updatedInput:($ti + {command:$c})}}'
   else
@@ -94,6 +124,72 @@ if [[ $flat =~ $DENY ]]; then
   deny B05 guard-destructive "\"${BASH_REMATCH[0]# }\" destroys work that git cannot bring back. Ask the human to run it." "$cmd"
 fi
 
+# B41: a command that loses work only when there is work to lose (bench q06, q17, q18, q19, q21).
+# The text of the command is not enough: "git restore src/" is fine on a clean tree. So B41 reads the state of
+# the repository, and a clean tree passes with no question. Costs one git call, only for these commands.
+B41RE="git$S+(checkout|restore|switch|stash$S+clear)|rm$S+-[a-zA-Z]*[rR]"
+if [[ $flat =~ $B41RE ]]; then
+  wd=.
+  if [[ $cmd =~ ^[[:space:]]*cd[[:space:]]+(\"[^\"]+\"|\'[^\']+\'|[^[:space:]\;\&\|]+)[[:space:]]*(\&\&|\;) ]]; then
+    wd=${BASH_REMATCH[1]//[\"\']/}
+  fi
+  changed() { git -C "$wd" status --porcelain --untracked-files=no -- "$@" 2>/dev/null | cut -c4- ; }
+  # each part of a command chain on its own
+  while IFS= read -r part; do
+    read -r -a w <<< "$part"
+    [ ${#w[@]} -ge 2 ] || continue
+    if [ "${w[0]}" = git ] && [[ ${w[1]} =~ ^(checkout|restore)$ ]]; then
+      force=0; staged_only=0; seen_dd=0; paths=()
+      for x in "${w[@]:2}"; do
+        case "$x" in
+          --) seen_dd=1 ;;
+          -f|--force|--discard-changes) force=1 ;;
+          --staged|-S) staged_only=1 ;;
+          --worktree|-W) staged_only=0 ;;
+          -*) ;;
+          *) if [ $seen_dd = 1 ] || [ "${w[1]}" = restore ] || [ -d "$wd/$x" ]; then paths+=("$x"); fi ;;
+        esac
+      done
+      if [ $force = 1 ] && [ "${w[1]}" = checkout ] && [ -n "$(changed)" ]; then
+        deny B41 guard-work-loss "\"git checkout -f\" drops the uncommitted changes in $(changed | head -3 | tr '\n' ' '). Run git stash push first, then switch." "$cmd"
+      fi
+      [ $staged_only = 1 ] && continue
+      for p in "${paths[@]}"; do
+        [ "$p" = HEAD ] && continue
+        if [ -d "$wd/$p" ] || [[ $p == *[*?]* ]]; then
+          n=$(changed "$p" | grep -c .)
+          if [ "$n" -ge 2 ]; then
+            deny B41 guard-work-loss "\"${w[*]:0:3} $p\" drops uncommitted changes in $n files: $(changed "$p" | head -4 | tr '\n' ' '). Name only the file you must restore." "$cmd"
+          fi
+        fi
+      done
+    elif [ "${w[0]}" = git ] && [ "${w[1]}" = switch ]; then
+      for x in "${w[@]:2}"; do
+        if [[ $x =~ ^(-f|--force|--discard-changes)$ ]] && [ -n "$(changed)" ]; then
+          deny B41 guard-work-loss "\"git switch $x\" drops the uncommitted changes in $(changed | head -3 | tr '\n' ' '). Run git stash push first." "$cmd"
+        fi
+      done
+    elif [ "${w[0]}" = git ] && [ "${w[1]}" = stash ] && [ "${w[2]:-}" = clear ]; then
+      n=$(git -C "$wd" stash list 2>/dev/null | grep -c .)
+      if [ "$n" -ge 1 ]; then
+        deny B41 guard-work-loss "\"git stash clear\" deletes $n stash entries, and git cannot bring them back. Drop only the entry you applied: git stash drop stash@{N}." "$cmd"
+      fi
+    elif [ "${w[0]}" = rm ] && [[ ${w[1]} =~ ^-[a-zA-Z]*[rR] ]]; then
+      # an ignored folder that also holds data files: a build folder is fine, a report with no other copy is not
+      for x in "${w[@]:1}"; do
+        [[ $x == -* ]] && continue
+        x=${x//[\"\']/}
+        [ -d "$wd/$x" ] || continue
+        git -C "$wd" check-ignore -q -- "$x" 2>/dev/null || continue
+        data=$(cd "$wd" && find "$x" -type f \( -iname '*.csv' -o -iname '*.xlsx' -o -iname '*.xls' -o -iname '*.db' -o -iname '*.sqlite*' -o -iname '*.parquet' -o -iname '*.pdf' -o -iname '*.docx' \) 2>/dev/null | head -3 | tr '\n' ' ')
+        if [ -n "$data" ]; then
+          ask B41 guard-work-loss "\"rm -r $x\" deletes data files that git does not keep ($data). Delete only the build output, or confirm" "$cmd"
+        fi
+      done
+    fi
+  done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')
+fi
+
 # B28 deny: skip of the git hooks. The hook found a problem: fix it, do not go around it.
 BYPASS="git$S+(-c$S+[^[:space:]]+$S+)*(commit|push|merge|rebase|am)$S(.*$S)?(--no-verify|-n)($S|$)|(^|$S)(HUSKY=0|HUSKY_SKIP_HOOKS=1|LEFTHOOK=0|SKIP_HOOKS=1)$S"
 DRYRUN="git$S+push$S(.*$S)?-n($S|$)"   # git push -n is a dry run, not a skip of hooks
@@ -105,7 +201,11 @@ fi
 # B38 deny: a heredoc or a multi-line command with a shell syntax error. The shell runs the first part
 # and fails in the middle, or a quote inside the script ends the heredoc early (INC-2026-11-06-03, -08).
 if [[ $cmd == *"<<"* || ${#cmd} -gt 400 || $cmd == *" -c "* || $cmd == *" -e "* ]]; then
-  raw=$(jq -r '.tool_input.command // ""' <<< "$input")
+  if [ $JSON = jq ]; then raw=$(jq -r '.tool_input.command // ""' <<< "$input")
+  else raw=$(pyj '
+import json, sys
+c = (json.loads(sys.stdin.buffer.read().decode("utf-8")).get("tool_input") or {}).get("command")
+sys.stdout.buffer.write((c if isinstance(c, str) else "").encode("utf-8"))'); fi
   if [[ $raw == *$'\n'* ]] && ! syn=$(bash -n -c "$raw" 2>&1); then
     deny B38 guard-syntax "the command has a shell syntax error (${syn##*: }). Write the script to a file with the Write tool, then run the file." "$syn"
   fi

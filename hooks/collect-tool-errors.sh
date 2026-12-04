@@ -18,7 +18,8 @@ session=$(printf '%s' "$input" | jq -r '.session_id // empty')
 py=$(command -v python3 || command -v python) || exit 0
 HH="${HARNESS_HOME:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/harness}"
 # The global collector first. A project copy when only the project mode is installed. Works outside git too.
-for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py"; do
+# the plugin copy (gates/ next to hooks/) when MAH runs as a Claude Code plugin
+for c in "$HH/bin/collect.py" "$(git rev-parse --show-toplevel 2>/dev/null)/gates/collect.py" "$(dirname "${BASH_SOURCE[0]}")/../gates/collect.py"; do
   [ -f "$c" ] && { "$py" "$c" --source tool --name "$tool" --outcome tool-error --session "$session" --detail "$detail" >/dev/null 2>&1; break; }
 done
 exit 0

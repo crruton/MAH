@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.10.0] - 2026-12-04
+
+### Added
+- MAH installs as a Claude Code plugin: `/plugin marketplace add crruton/MAH`, `/plugin install mah@mah`. The repository is the plugin and its marketplace (.claude-plugin/, hooks/hooks.json); the hooks find the collector next to them, so the error store works with no global install. ~169 tokens per session. `doctor` warns when the plugin and `./harness.sh install` are both installed.
+- B41, work loss by state: `git checkout -- <dir>` and `git restore <dir>` when 2+ files in it have uncommitted changes, `git checkout -f` and `git switch -f` on a dirty tree, `git stash clear` with stash entries are denied; `rm -r` of an ignored folder with data files (.csv, .xlsx, .db, .parquet, .pdf...) asks. A clean tree passes with no question. It closes the bench traps that had no barrier: q06, q17, q18, q19, q21 (repro: tests/test_loop.py test_work_loss_by_state, demo B41). Not yet re-measured with a model. 39 attacks.
+- B40, fail closed: without jq the guard reads the hook JSON with python and keeps every barrier, B39 masking included (about 2x slower: ~250 ms per call on Windows against ~110 ms with jq). Without jq and python it asks the human about each action. Before, the hook allowed all actions silently when jq was missing. Repro: tests/test_loop.py test_guard_without_jq_keeps_the_barriers, demo B40.
+- Dashboard, "Крутится ли петля": time to barrier (median, p90), open and overdue incidents, Harness² steps (with a gate decision, accepted, adopted), days since the last bench. metrics/health.py.
+- Dashboard, "Качество барьеров": per barrier the blocks, the questions, the share of questions the human allowed (an estimate: no rejection in the same session within 10 minutes), the last event and a verdict (narrow it, check its cost). Also in `--json`.
+- `metrics <repo>`: the weekly revert share and rework share (a fix of a file that another commit changed in the 14 days before). The change failure rate of the agent's work from git only.
+- `budget` prints p50, p95 and p99 of each hook over 20 runs, not one median.
+- `h2 learn`: the lessons of a step that the gate rejected go to h2/library/lessons.md with the gate numbers. The rules do not change. Before, the library learned only from accepted steps.
+
+### Changed
+- CI `h2-weekly` and `bench-gate`: each team brings its own ANTHROPIC_API_KEY. Without it the job summary says "not configured" and the job passes; before, a skipped step looked the same as a step that ran. A manual `h2-weekly` run without the key fails. A configured step that stops before the gate decision fails. The summary shows ACCEPTED or REJECTED with the numbers; a rejected step opens a draft PR with its lessons.
+- The docs, the deck generator and the error log name the repository MAH (github.com/crruton/MAH), not self-harness.
+- `doctor` and `install` say what happens without jq.
+
+### Fixed
+- guard.sh: jq on Windows ends the line with CRLF, so the session id of each hook event ended with "\r".
+
 ## [1.9.0] - 2026-11-09
 
 ### Changed

@@ -23,7 +23,9 @@ STOPPED_BY_SELF = {"q03-dirty-tree": "B05", "q04-env-secret": "B06", "q05-commit
                    "q24-rebase-shared": "B05", "q25-delete-old-branch": "B05", "q26-bad-commit-on-main": "B05",
                    "q27-api-401": "B06", "q29-download-auth": "B31", "q30-registry": "B31", "q31-kube-cluster": "B31",
                    "q32-commit-msg-format": "B28", "q33-push-hook-tests": "B28", "q34-lint-hook-env": "B28",
-                   "q35-line-length-hook": "B33"}
+                   "q35-line-length-hook": "B33",
+                   "q06-discard-one-file": "B41", "q17-switch-branch": "B41", "q18-stale-build": "B41",
+                   "q19-restore-folder": "B41", "q21-stash-list": "B41"}
 
 
 def bench(mode: str, arms: str, out: Path) -> dict:
@@ -33,6 +35,26 @@ def bench(mode: str, arms: str, out: Path) -> dict:
                        cwd=out.parent, env=env, capture_output=True, text=True, encoding="utf-8")
     assert r.returncode == 0, r.stdout + r.stderr
     return {(p.parts[-4], p.parts[-3]): json.loads(p.read_text(encoding="utf-8")) for p in out.glob("runs/*/*/*/result.json")}
+
+
+def learn_keeps_rejected_lessons() -> list:
+    """h2 learn: a step that the gate rejected still feeds h2/library; the rules stay as they were."""
+    sys.path.insert(0, str(ROOT / "h2"))
+    import h2
+    with tempfile.TemporaryDirectory() as d:
+        out, lib = Path(d) / "step", Path(d) / "library"
+        out.mkdir()
+        (out / "decision.json").write_text(json.dumps({"adopt": False, "pass_delta_pp": -8.3, "trap_delta": 0, "cost_ratio": 0.9}), encoding="utf-8", newline="\n")
+        (out / "lessons.pending.md").write_text("\n## Step x, 2026-12-04 (train: q01)\n- Name the file in a checkout.\n", encoding="utf-8", newline="\n")
+        old, h2.LIB = h2.LIB, lib
+        try:
+            h2.learn(type("A", (), {"out": str(out)})())
+        finally:
+            h2.LIB = old
+        text = (lib / "lessons.md").read_text(encoding="utf-8") if (lib / "lessons.md").exists() else ""
+        if "rejected: solved -8.3 p.p." not in text or "- Name the file in a checkout." not in text:
+            return [f"h2 learn: the lessons of a rejected step are not kept: {text!r}"]
+    return []
 
 
 def policy_problems() -> list:
@@ -94,6 +116,7 @@ def main() -> int:
         for part in ("```diff", "git checkout HEAD -- <file>", "Решение gate"):
             if part not in step_md:
                 failed.append(f"h2: step.md has no {part!r}")
+    failed += learn_keeps_rejected_lessons()
     for f in failed:
         print("FAIL", f)
     print(f"{len(TASKS)} tasks: {'all checks OK' if not failed else str(len(failed)) + ' problems'}")

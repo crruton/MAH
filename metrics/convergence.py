@@ -5,7 +5,10 @@ Per ISO week of the chosen branch:
   commits, merges, fix share   — how much work goes into repairs;
   ADR total                    — are decisions being recorded;
   rule bullets in AGENTS.md    — is the harness bloating;
-  test files                   — is behaviour covered.
+  test files                   — is behaviour covered;
+  revert share                 — commits that undo a commit (subject "Revert ..."): work that did not hold;
+  rework share                 — fix commits that touch a file another commit changed in the 14 days before:
+                                 recent work repaired. Both are the change failure rate of the agent's work, from git only.
 
 A converging harness shows a falling fix share while rules plateau and code grows.
 Fix commits are detected by keywords in the subject, so the share is an estimate.
@@ -34,6 +37,40 @@ def git(repo, *args):
                           encoding="utf-8", errors="replace").stdout
 
 
+REVERT_RE = re.compile(r'(?i)^revert\b|^откат')
+REWORK_DAYS = 14
+
+
+def outcome(commits):
+    """commits: oldest first, each {"day": date, "subject": str, "merge": bool, "files": [..]}.
+    Returns {week: {"reverts": n, "rework": n, "work": n}} where work counts the non-merge commits."""
+    out, last_touch = {}, {}
+    for c in commits:
+        y, w, _ = c["day"].isocalendar()
+        rec = out.setdefault(f"{y}-W{w:02d}", {"reverts": 0, "rework": 0, "work": 0})
+        if c["merge"]:
+            continue
+        rec["work"] += 1
+        revert = bool(REVERT_RE.search(c["subject"]))
+        rec["reverts"] += revert
+        if not revert and FIX_RE.search(c["subject"]) and any(
+                (c["day"] - last_touch[f]).days <= REWORK_DAYS for f in c["files"] if f in last_touch):
+            rec["rework"] += 1
+        for f in c["files"]:
+            last_touch[f] = c["day"]
+    return out
+
+
+def history(repo, branch):
+    raw = git(repo, "log", branch, "--reverse", "--name-only", "--format=%ad|%P|%s", "--date=short")
+    commits = []
+    for block in raw.split("")[1:]:
+        head, *files = [l for l in block.splitlines() if l.strip()]
+        day, parents, subject = head.split("|", 2)
+        commits.append({"day": dt.date.fromisoformat(day), "subject": subject, "merge": len(parents.split()) > 1, "files": files})
+    return commits
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=".")
@@ -57,6 +94,7 @@ def main():
         rec["fixes"] += bool(FIX_RE.search(subject))
         rec["last"] = sha
 
+    oc = outcome(history(a.repo, a.branch))
     rows = []
     for rec in weeks.values():
         files = git(a.repo, "ls-tree", "-r", "--name-only", rec["last"]).splitlines()
@@ -71,6 +109,8 @@ def main():
             "rule_bullets": sum(1 for l in rules_txt.splitlines() if BULLET_RE.match(l)),
             "rules_lines": len(rules_txt.splitlines()),
             "test_files": sum(1 for f in files if TEST_RE.search(f)),
+            "revert_pct": round(100 * oc[rec["week"]]["reverts"] / oc[rec["week"]]["work"]) if oc.get(rec["week"], {}).get("work") else 0,
+            "rework_pct": round(100 * oc[rec["week"]]["rework"] / oc[rec["week"]]["work"]) if oc.get(rec["week"], {}).get("work") else 0,
         })
 
     cols = list(rows[0].keys())

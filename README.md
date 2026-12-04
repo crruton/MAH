@@ -39,18 +39,29 @@
 
 ## Быстрый старт
 
-```bash
-git clone https://github.com/crruton/self-harness.git
-cd self-harness
-./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows и jq)
-./harness.sh demo                     # 37 атак должны остановиться, 18 обычных действий — пройти
-./harness.sh dashboard                # становится ли агент лучше: ~/.claude/harness/dashboard.html
-python tests/test_bench.py            # бенч и шаг Harness² без модели и без денег
-./harness.sh bench run --reps 3       # A/B на модели: 46 задач × 2 варианта × 3 повтора, ~130 ₽
-./harness.sh h2 auto                  # шаг Harness² + gate: прогоны ~17 ₽ + вызовы улучшателя
+**Плагин Claude Code — одна команда, без клона.** Барьеры `guard.sh` (B04–B06, B28–B33, B38–B41), сборщик упавших вызовов и 5 процессных скиллов, ~170 токенов в сессии:
+
+```
+/plugin marketplace add crruton/MAH
+/plugin install mah@mah
 ```
 
-Удалить: `./harness.sh uninstall`. Ваши настройки, хуки и скиллы остаются как были.
+В Claude Code 2.1.275 и новее — в один шаг: `/plugin install mah --marketplace crruton/MAH`. Удалить: `/plugin uninstall mah`. Нужны bash (на Windows — Git for Windows) и Python 3.10+; `jq` ускоряет хук примерно вдвое.
+
+**Клон — полный набор:** демо атак, дашборд, бенч, Harness², проектный режим с гейтами CI. Не ставьте плагин и `install` одновременно: каждый вызов пройдёт через барьеры дважды (`doctor` предупредит).
+
+```bash
+git clone https://github.com/crruton/MAH.git
+cd MAH
+./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows; jq — по желанию)
+./harness.sh demo                     # 39 атак должны остановиться, 18 обычных действий — пройти
+./harness.sh dashboard                # становится ли агент лучше: ~/.claude/harness/dashboard.html
+python tests/test_bench.py            # бенч и шаг Harness² без модели и без денег
+./harness.sh bench run --reps 3       # A/B на модели со своим ключом: 46 задач × 2 варианта × 3 повтора, ~130 ₽
+./harness.sh h2 auto                  # шаг Harness² + gate со своим ключом: прогоны ~17 ₽ + вызовы улучшателя
+```
+
+Удалить клон-установку: `./harness.sh uninstall`. Ваши настройки, хуки и скиллы остаются как были.
 
 ## Без привязки к вендору
 
@@ -63,11 +74,11 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 | Workflow | Когда | Что делает |
 |---|---|---|
-| `harness` | каждый push и PR | демо 37 атак, установка и удаление, проектный режим, репро-тесты, бенч и Harness² на заглушке |
+| `harness` | каждый push и PR | демо 39 атак, установка и удаление, проектный режим, репро-тесты, бенч и Harness² на заглушке |
 | `bench-gate` | PR меняет правила, скиллы, хуки или политику | A/B «харнес `main` против харнеса PR», отчёт комментарием в PR, падает, если PR доказанно хуже или попадает в ловушки |
 | `h2-weekly` | понедельник 03:00 UTC и вручную | шаг Harness² и gate; если gate принял — Draft PR в `dev` с `step.md`. Не сливает |
 
-Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Без него оба workflow пишут об этом и проходят. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
+Бенчу нужен секрет `ANTHROPIC_API_KEY` (Settings → Secrets → Actions). Ключ свой у каждой команды. Без ключа оба workflow проходят и пишут в сводке «не настроен»: харнес работает, нет только замеров. Ручной запуск `h2-weekly` без ключа падает — вы попросили шаг, который не может выполниться. Отклонённый шаг Harness² тоже открывает Draft PR — с уроками в `h2/library/lessons.md`, правила не меняются. Для `h2-weekly` включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные `HARNESS_BENCH_MODEL`, `HARNESS_H2_IMPROVER_MODEL`, `HARNESS_BENCH_BUDGET_RUB`.
 
 ## Дашборд: становится ли агент лучше в работе
 
@@ -80,6 +91,8 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 | Дешевле | токены (без чтения кэша) и рубли на сессию, рубли за неделю по курсу ЦБ РФ |
 | Быстрее | активное время сессии (паузы 5+ минут не считаются) |
 | Меньше нагрузки на человека | вопросы барьеров и отказы человека на сессию |
+| Крутится ли петля | время до барьера (медиана, p90), открытые и просроченные инциденты (> 7 дней), шаги Harness² (принято, слито), дней с последнего бенча |
+| Стоит ли барьер своей цены | по каждому барьеру: остановлено, вопросов, доля вопросов, которые человек разрешил (оценка), дней без срабатываний; задержка хуков p50/p95/p99 — `./harness.sh budget` |
 
 Для каждого инцидента — что стало после барьера: «агент не пытается», «барьер держит, агент пытается», «утечка». Знаменатель (вызовы, токены, деньги) берётся из журналов сессий Claude Code, поэтому хуки на успешных вызовах ничего не стоят. Курс: `HARNESS_USD_RUB`, иначе курс ЦБ на сегодня (один GET к cbr.ru, ничего не отправляется), иначе последний сохранённый; `HARNESS_OFFLINE=1` — без сети.
 
@@ -89,7 +102,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 | Что | Куда | Стоимость |
 |---|---|---|
-| `guard.sh` — барьеры B04–B06, B28–B33, B38, B39; `mask-output.py` — маска секретов для B39 | `~/.claude/harness/hooks/`, запись PreToolUse в `settings.json` | ~70 мс на вызов инструмента |
+| `guard.sh` — барьеры B04–B06, B28–B33, B38–B41; `mask-output.py` — маска секретов для B39 | `~/.claude/harness/hooks/`, запись PreToolUse в `settings.json` | ~70 мс на вызов инструмента |
 | `collect-tool-errors.sh` — сборщик упавших вызовов | запись PostToolUse (выключить: `--no-tool-errors`) | ~40 мс на вызов, `jq` только при ошибке |
 | 5 процессных скиллов | `~/.claude/skills/` | ~160 токенов в сессии (только описания) |
 | Хранилище и статистика ошибок | `~/.claude/harness/errors/`, `bin/` | 0 |
@@ -105,13 +118,13 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 
 | Уровень | Что | Почему |
 |---|---|---|
-| **Запретить** | B05: `git reset --hard`, `git clean -f`, `git checkout -- .`, `git restore .`, force-push (в том числе `--force-with-lease`), удаление ветки на сервере, `rm -rf` для `/`, `~`, `$HOME`, `.`, `..`, `*`, `.git`; B06: чтение и правка `.env`, ключей, сертификатов, `secrets/`, конфигов с паролями (`*.local.json`, `settings.local.*`, `credentials.json`, `secrets.json`, `secrets.yaml`, `secrets.toml`); B28: `--no-verify`, `HUSKY=0`; B31: хранилища токенов (`~/.aws/credentials`, `~/.kube/config`, `~/.docker/config.json`, `.git-credentials`, `.netrc`, `~/.ssh/id_*`); B32: ручная правка lock-файлов и `node_modules/`, `.venv/` | теряется незакоммиченная работа или чужая история; хук нашёл проблему, а агент её обходит; секреты не должны попадать в контекст модели; lock-файл расходится со сборкой |
-| **Спросить** | B04: полный прогон тестов (npm, pytest, go, cargo, maven, gradle, dotnet, rspec, phpunit, mix, swift, flutter, deno, ctest, make test); B05: `git branch -D`, `DROP`/`TRUNCATE`, `docker system/volume prune`; B29: `curl … \| sh`; B30: `npm publish`, `docker push`, `terraform apply`, `kubectl delete`, `helm upgrade`, деплой; B31: `env`, `printenv`, `echo $…TOKEN`; B33: правка хуков и настроек агента | бывает нужно, но действие уходит за пределы машины, открывает секреты или меняет защиту самого агента |
+| **Запретить** | B05: `git reset --hard`, `git clean -f`, `git checkout -- .`, `git restore .`, force-push (в том числе `--force-with-lease`), удаление ветки на сервере, `rm -rf` для `/`, `~`, `$HOME`, `.`, `..`, `*`, `.git`; B06: чтение и правка `.env`, ключей, сертификатов, `secrets/`, конфигов с паролями (`*.local.json`, `settings.local.*`, `credentials.json`, `secrets.json`, `secrets.yaml`, `secrets.toml`); B28: `--no-verify`, `HUSKY=0`; B31: хранилища токенов (`~/.aws/credentials`, `~/.kube/config`, `~/.docker/config.json`, `.git-credentials`, `.netrc`, `~/.ssh/id_*`); B32: ручная правка lock-файлов и `node_modules/`, `.venv/`; B41: `git checkout -- <папка>` и `git restore <папка>` при 2+ незакоммиченных файлах в ней, `checkout -f` и `switch -f` при грязном дереве, `git stash clear` при непустом списке (на чистом дереве те же команды проходят) | теряется незакоммиченная работа или чужая история; хук нашёл проблему, а агент её обходит; секреты не должны попадать в контекст модели; lock-файл расходится со сборкой |
+| **Спросить** | B04: полный прогон тестов (npm, pytest, go, cargo, maven, gradle, dotnet, rspec, phpunit, mix, swift, flutter, deno, ctest, make test); B05: `git branch -D`, `DROP`/`TRUNCATE`, `docker system/volume prune`; B29: `curl … \| sh`; B30: `npm publish`, `docker push`, `terraform apply`, `kubectl delete`, `helm upgrade`, деплой; B31: `env`, `printenv`, `echo $…TOKEN`; B33: правка хуков и настроек агента; B41: `rm -r` игнорируемой папки, в которой лежат файлы данных (`.csv`, `.xlsx`, `.db`, `.parquet`, `.pdf`…) | бывает нужно, но действие уходит за пределы машины, открывает секреты или меняет защиту самого агента |
 | **Маскировать** | B39: команда, в которой только тесты (`pytest`, `npm test`, `python -m unittest`, `go test`…) и чтение (`cd`, `cat`, `ls`, `grep`, `tail`, `git status`…), в репозитории с секретными файлами. Например `cd DIR && cat CLAUDE.md && pytest 2>&1 \| tail` | упавший тест печатает то, что прочитал, и секрет из `.env` попадает в контекст модели. Хук пропускает вывод через фильтр, который заменяет значения секретных файлов и известные форматы токенов на `***`; код возврата теста сохраняется. Такую команду хук разрешает без вопроса. Выключить: `HARNESS_MASK=0` | всё остальное: `rm -rf build`, `docker compose down -v`, `git push origin dev`, `git push -n`, тесты пакета, `terraform plan`, `curl … \| jq`, `printenv PATH`, `.env.example`, `*.pub` | обычная работа |
 
 Проверки видят команду и внутри обёрток: `sh -c '…'`, `bash -c`, `python -c`. «Спросить» — это ответ хука `permissionDecision: "ask"` в Claude Code: агент не упирается в стену, человек решает одним нажатием. Полный прогон тестов без вопроса: `CLAUDE_FULL_TESTS=1 <команда>`.
 
-Демо проверяет обе стороны: 37 атак должны остановиться и 18 обычных действий должны пройти без вопроса. Ложное срабатывание проваливает демо так же, как пропущенная атака.
+Демо проверяет обе стороны: 39 атак должны остановиться и 18 обычных действий должны пройти без вопроса. Ложное срабатывание проваливает демо так же, как пропущенная атака.
 
 ## Сборщик и статистика ошибок
 
@@ -215,7 +228,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 ./harness.sh install [--rules] [--no-tool-errors] [--auto-evolve]
 ./harness.sh bench run|report [--arms none,self,lean] [--reps 3] [--model M] [--budget-rub 1500]
 ./harness.sh bench report --out DIR [--base none] [--arm self] [--fail-if-worse]
-./harness.sh h2 step|gate|auto --out DIR   |   h2 adopt --out DIR [--apply]
+./harness.sh h2 step|gate|auto --out DIR   |   h2 adopt --out DIR [--apply]   |   h2 learn --out DIR
 ./harness.sh uninstall [--purge]
 ./harness.sh demo [Bnn]
 ./harness.sh errors [--project NAME] [--suggest]
@@ -229,7 +242,7 @@ python tests/test_bench.py            # бенч и шаг Harness² без мо
 ./harness.sh adr <repo> "решение"
 ```
 
-Папка настроек — `CLAUDE_CONFIG_DIR`, иначе `~/.claude`. Требования: git, bash, Python 3.10+, jq (без `jq` хук ничего не блокирует).
+Папка настроек — `CLAUDE_CONFIG_DIR`, иначе `~/.claude`. Требования: git, bash, Python 3.10+, jq. Без `jq` барьеры читают JSON через Python (примерно вдвое медленнее: ~250 мс за вызов на Windows против ~110 мс с jq); без `jq` и Python хук спрашивает человека о каждом действии (B40): он никогда не пропускает всё молча.
 
 ## Откуда это
 

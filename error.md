@@ -1,4 +1,4 @@
-# Agent error log of self-harness
+# Agent error log of MAH
 
 The agent that wrote this kit made these errors. Each one became a barrier or a fix. Run `./harness.sh errors .` for the statistics.
 

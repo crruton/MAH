@@ -1,0 +1,10 @@
+{
+  "name": "mah",
+  "version": "1.10.0",
+  "description": "My Automated Harness: barriers against irreversible agent actions (lost work, rewritten history, secrets in the context, skipped hooks), an error store and 5 process skills. The harness learns from its own incidents.",
+  "author": { "name": "crruton" },
+  "homepage": "https://github.com/crruton/MAH",
+  "repository": "https://github.com/crruton/MAH",
+  "license": "MIT",
+  "keywords": ["harness", "guardrails", "hooks", "safety", "secrets", "git"]
+}

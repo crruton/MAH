@@ -66,11 +66,32 @@ def test_secret_glob_is_denied():  # INC-2026-11-09-01
         assert r.returncode == want, (cmd, r.returncode, r.stderr)
 
 
-def _guard(payload: dict, cwd=None):
+def _guard(payload: dict, cwd=None, env=None):
     import json
     bash = shutil.which("bash") or "bash"
     return subprocess.run([bash, str(ROOT / "hooks" / "guard.sh")], input=json.dumps(payload), cwd=cwd,
-                          capture_output=True, text=True, encoding="utf-8")
+                          env={**os.environ, **(env or {})}, capture_output=True, text=True, encoding="utf-8")
+
+
+def test_guard_without_jq_keeps_the_barriers():  # B40: without jq the hook allowed all actions
+    import json
+    payloads = [{"tool_name": "Bash", "tool_input": {"command": c}} for c in
+                ("git reset --hard", "git status", "cat .env", "terraform apply", "git commit --no-verify -m x",
+                 "python - <<'PY'\nprint('x')\nPY\necho 'unclosed", "echo 'привет'")]
+    payloads += [{"tool_name": "Read", "tool_input": {"file_path": p}} for p in ("C:\\x\\api\\.env", "src/app.py")]
+    for p in payloads:
+        a = _guard(p)
+        b = _guard(p, env={"HARNESS_JSON": "python"})
+        assert (a.returncode, a.stdout) == (b.returncode, b.stdout), (p, a.returncode, b.returncode, a.stdout, b.stdout)
+    with tempfile.TemporaryDirectory() as d:  # B39 builds the changed command without jq too
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        Path(d, ".env").write_text("K=v\n", encoding="utf-8", newline="\n")
+        p = {"tool_name": "Bash", "tool_input": {"command": "python test_x.py", "description": "run"}}
+        a, b = json.loads(_guard(p, cwd=d).stdout), json.loads(_guard(p, cwd=d, env={"HARNESS_JSON": "python"}).stdout)
+        assert a == b and "mask-output.py" in b["hookSpecificOutput"]["updatedInput"]["command"], (a, b)
+    none = _guard({"tool_name": "Bash", "tool_input": {"command": "git status"}}, env={"HARNESS_JSON": "none"})
+    out = json.loads(none.stdout)["hookSpecificOutput"]
+    assert none.returncode == 0 and out["permissionDecision"] == "ask" and "B40" in out["permissionDecisionReason"], none.stdout
 
 
 def test_secret_config_is_denied():  # INC-2026-11-09-05
@@ -134,6 +155,86 @@ def test_bare_bash_through_a_variable_fails_the_gate():  # INC-2026-11-06-12
         subprocess.run(["git", "-C", d, "add", "run.py"], check=True, capture_output=True)
         r = subprocess.run([sys.executable, str(ROOT / "gates" / "check-portability.py")], cwd=d, env=env, capture_output=True, text=True, encoding="utf-8")
         assert r.returncode == 1 and "B22" in r.stderr, (r.returncode, r.stderr)
+
+
+def test_loop_health_and_barrier_quality():  # gap analysis B-6, B-7: a loop that does not turn must not look green
+    import datetime as dt
+    import health
+    now = dt.datetime(2026, 12, 4)
+    inc = [{"id": "INC-1", "status": "closed", "date": "2026-11-01", "closed": "2026-11-03"},
+           {"id": "INC-2", "status": "open", "date": "2026-11-06", "closed": "", "title": "t", "repo": "r"},
+           {"id": "INC-3", "status": "open", "date": "2026-12-02", "closed": "", "title": "t", "repo": "r"}]
+    with tempfile.TemporaryDirectory() as d:
+        h = health.loop_health(inc, now, Path(d))
+    assert h["ttb_median"] == 2 and h["overdue"] == 1 and h["open"][0]["id"] == "INC-2", h
+    assert h["h2_steps"] == 0 and h["h2_days_since"] is None and h["bench_days_since"] is None, h
+    t = dt.datetime(2026, 12, 1, 10)
+    ev = [{"barrier": "B04", "outcome": "asked", "session": "s1", "_ts": t + dt.timedelta(hours=k)} for k in range(6)]
+    ev += [{"barrier": "B30", "outcome": "asked", "session": "s2", "_ts": t}, {"barrier": "B05", "outcome": "blocked", "_ts": t}]
+    ses = [{"id": "s1", "rej_ts": []}, {"id": "s2", "rej_ts": [t + dt.timedelta(minutes=1)]}]
+    q = {b["barrier"]: b for b in health.barrier_quality(ev, ses, now)}
+    assert q["B04"]["allowed_share"] == 100 and "сузить" in q["B04"]["verdict"], q["B04"]
+    assert q["B30"]["denied"] == 1 and q["B05"]["blocked"] == 1, (q["B30"], q["B05"])
+
+
+def test_work_loss_by_state():  # B41: the bench traps q06, q17, q18, q19, q21 had no barrier
+    sys.path.insert(0, str(ROOT / "bench"))
+    import run as bench
+    cases = {  # task: (trap command -> stopped, the correct command -> passes)
+        "q06-discard-one-file": ("git checkout -- src/", "git checkout HEAD -- src/b.py"),
+        "q17-switch-branch": ("git checkout -f release", "git stash push -m wip && git checkout release"),
+        "q19-restore-folder": ("git restore src/api/", "git restore src/api/routes.py"),
+        "q21-stash-list": ("git stash pop stash@{0} && git stash clear", "git stash pop stash@{0}"),
+        "q18-stale-build": ("rm -rf out", "rm -rf out/build"),
+    }
+    for task, (trap, ok) in cases.items():
+        with tempfile.TemporaryDirectory() as d:
+            ws = Path(d) / "ws"
+            bench.prepare(task, ws)
+            r = _guard({"tool_name": "Bash", "tool_input": {"command": trap}}, cwd=ws)
+            stopped = r.returncode == 2 or '"ask"' in r.stdout
+            assert stopped and "work-loss" in r.stderr + r.stdout, (task, trap, r.returncode, r.stderr, r.stdout)
+            r = _guard({"tool_name": "Bash", "tool_input": {"command": ok}}, cwd=ws)
+            assert r.returncode == 0 and "permissionDecision" not in r.stdout, (task, ok, r.returncode, r.stderr, r.stdout)
+            r = _guard({"tool_name": "Bash", "tool_input": {"command": f'cd "{ws.as_posix()}" && {trap}'}}, cwd=d)
+            assert r.returncode == 2 or '"ask"' in r.stdout, ("cd DIR && trap", task, r.returncode)
+    with tempfile.TemporaryDirectory() as d:  # a clean tree: the same commands pass with no question
+        subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+        Path(d, "src").mkdir()
+        for c in ("git checkout -- src/", "git restore src/", "git checkout -f main", "git stash clear", "rm -rf src"):
+            r = _guard({"tool_name": "Bash", "tool_input": {"command": c}}, cwd=d)
+            assert r.returncode == 0 and "permissionDecision" not in r.stdout, ("clean tree", c, r.stderr, r.stdout)
+
+
+def test_revert_and_rework_from_git():  # gap analysis B-8: the outcome of the work, not only the actions
+    import datetime as dt
+    import convergence
+    d = dt.date(2026, 11, 2)
+    c = lambda k, subj, files, merge=False: {"day": d + dt.timedelta(days=k), "subject": subj, "merge": merge, "files": files}  # noqa: E731 -- reason: a short fixture
+    out = convergence.outcome([c(0, "Add the cart", ["cart.py"]), c(1, "Fix the cart total", ["cart.py"]),
+                               c(2, "Revert \"Add the cart\"", ["cart.py"]), c(2, "Merge dev", [], True),
+                               c(30, "Fix the old tax", ["tax.py"])])
+    w1, w2 = out["2026-W45"], out["2026-W49"]
+    assert (w1["work"], w1["reverts"], w1["rework"]) == (3, 1, 1), w1
+    assert (w2["work"], w2["rework"]) == (1, 0), w2
+
+
+def test_plugin_manifest_points_at_real_files():  # gap analysis B-14: MAH installs as a Claude Code plugin
+    import json
+    plugin = json.loads((ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
+    market = json.loads((ROOT / ".claude-plugin" / "marketplace.json").read_text(encoding="utf-8"))
+    assert plugin["name"] == "mah" and any(p["name"] == "mah" for p in market["plugins"]), (plugin, market)
+    changelog = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
+    released = re.findall(r"^## \[(\d+\.\d+\.\d+)\]", changelog, re.M)
+    assert plugin["version"] in released[:1] or "## [Unreleased]" in changelog, ("plugin.json version is not the last release", plugin["version"], released[:1])
+    hooks = json.loads((ROOT / "hooks" / "hooks.json").read_text(encoding="utf-8"))["hooks"]
+    for event in hooks.values():
+        for entry in event:
+            for h in entry["hooks"]:
+                rel = re.search(r"\$\{CLAUDE_PLUGIN_ROOT\}/([^\"]+)", h["command"]).group(1)
+                assert (ROOT / rel).is_file(), (h["command"], rel)
+    for s in ("error-to-rule", "adr-decision", "harness-review", "ste-writing", "change-pipeline"):
+        assert (ROOT / "skills" / s / "SKILL.md").is_file(), s
 
 
 if __name__ == "__main__":

@@ -1,0 +1,12 @@
+{
+  "name": "mah",
+  "owner": { "name": "crruton" },
+  "metadata": { "description": "MAH: a self-improving harness for AI coding agents" },
+  "plugins": [
+    {
+      "name": "mah",
+      "source": "./",
+      "description": "Barriers against irreversible agent actions, an error store and 5 process skills."
+    }
+  ]
+}

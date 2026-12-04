@@ -67,7 +67,7 @@ global_install() {
     grep -qF "$line" "$H/CLAUDE.md" 2>/dev/null || printf '\n%s\n' "$line" >> "$H/CLAUDE.md"
   fi
   git -C "$kit" rev-parse --short HEAD > "$HH/VERSION" 2>/dev/null || echo dev > "$HH/VERSION"
-  command -v jq >/dev/null || echo "WARNING: jq is not installed. The hooks allow all actions until you install jq." >&2
+  command -v jq >/dev/null || echo "WARNING: jq is not installed. The barriers read JSON with python, about 2x slower (~250 ms per call on Windows). Install jq." >&2
   echo "Installed MAH into $H"
   echo "  hooks: guard.sh$([ $tool_errors = 1 ] && echo ', collect-tool-errors.sh')   skills: $(tr '\n' ' ' < "$HH/installed-skills.txt")"
   [ ${#kept[@]} -gt 0 ] && echo "  kept your existing skills: ${kept[*]}"
