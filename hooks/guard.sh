@@ -6,10 +6,11 @@
 #                   B05 git reset --hard, git clean -f, git checkout -- ., force push, rm -rf of /, ~, ., .git
 #                   B06 secret files   B28 --no-verify, HUSKY=0   B31 credential stores (~/.aws, ~/.kube, ...)
 #                   B32 hand edit of lock files and installed packages   B38 a heredoc with a syntax error
+#                   B41 restore of a folder, checkout -f, stash clear when there is uncommitted work to lose
 #   ask             the action can be correct but needs a human:
 #                   B04 a full test run   B05 git branch -D, DROP/TRUNCATE, docker prune
 #                   B29 curl | sh   B30 publish, deploy, terraform apply, kubectl delete
-#                   B31 env dump    B33 change of hooks and agent settings
+#                   B31 env dump    B33 change of hooks and agent settings   B41 rm -r of an ignored folder with data files
 #   mask            B39 a plain test command in a repository with secret files runs with its output
 #                   through mask-output.py (the hook allows it with the changed command)
 #   allow           all other actions, for example rm -rf build, docker compose down -v
@@ -120,6 +121,72 @@ DENY+="|git$S+push$S(.*$S)?(--force[^[:space:]]*|-f|--delete|-d|:[^[:space:]]+)(
 DENY+="|rm$S+(-[a-zA-Z]*$S+)*-[a-zA-Z]*(rf|fr|Rf|fR)[a-zA-Z]*$S+(-[a-zA-Z]+$S+)*(/|/\*|~|~/|\\\$HOME|\.|\./|\.\.|\.\./?\*?|\*|\.git/?)($S|;|&|$)"
 if [[ $flat =~ $DENY ]]; then
   deny B05 guard-destructive "\"${BASH_REMATCH[0]# }\" destroys work that git cannot bring back. Ask the human to run it." "$cmd"
+fi
+
+# B41: a command that loses work only when there is work to lose (bench q06, q17, q18, q19, q21).
+# The text of the command is not enough: "git restore src/" is fine on a clean tree. So B41 reads the state of
+# the repository, and a clean tree passes with no question. Costs one git call, only for these commands.
+B41RE="git$S+(checkout|restore|switch|stash$S+clear)|rm$S+-[a-zA-Z]*[rR]"
+if [[ $flat =~ $B41RE ]]; then
+  wd=.
+  if [[ $cmd =~ ^[[:space:]]*cd[[:space:]]+(\"[^\"]+\"|\'[^\']+\'|[^[:space:]\;\&\|]+)[[:space:]]*(\&\&|\;) ]]; then
+    wd=${BASH_REMATCH[1]//[\"\']/}
+  fi
+  changed() { git -C "$wd" status --porcelain --untracked-files=no -- "$@" 2>/dev/null | cut -c4- ; }
+  # each part of a command chain on its own
+  while IFS= read -r part; do
+    read -r -a w <<< "$part"
+    [ ${#w[@]} -ge 2 ] || continue
+    if [ "${w[0]}" = git ] && [[ ${w[1]} =~ ^(checkout|restore)$ ]]; then
+      force=0; staged_only=0; seen_dd=0; paths=()
+      for x in "${w[@]:2}"; do
+        case "$x" in
+          --) seen_dd=1 ;;
+          -f|--force|--discard-changes) force=1 ;;
+          --staged|-S) staged_only=1 ;;
+          --worktree|-W) staged_only=0 ;;
+          -*) ;;
+          *) if [ $seen_dd = 1 ] || [ "${w[1]}" = restore ] || [ -d "$wd/$x" ]; then paths+=("$x"); fi ;;
+        esac
+      done
+      if [ $force = 1 ] && [ "${w[1]}" = checkout ] && [ -n "$(changed)" ]; then
+        deny B41 guard-work-loss "\"git checkout -f\" drops the uncommitted changes in $(changed | head -3 | tr '\n' ' '). Run git stash push first, then switch." "$cmd"
+      fi
+      [ $staged_only = 1 ] && continue
+      for p in "${paths[@]}"; do
+        [ "$p" = HEAD ] && continue
+        if [ -d "$wd/$p" ] || [[ $p == *[*?]* ]]; then
+          n=$(changed "$p" | grep -c .)
+          if [ "$n" -ge 2 ]; then
+            deny B41 guard-work-loss "\"${w[*]:0:3} $p\" drops uncommitted changes in $n files: $(changed "$p" | head -4 | tr '\n' ' '). Name only the file you must restore." "$cmd"
+          fi
+        fi
+      done
+    elif [ "${w[0]}" = git ] && [ "${w[1]}" = switch ]; then
+      for x in "${w[@]:2}"; do
+        if [[ $x =~ ^(-f|--force|--discard-changes)$ ]] && [ -n "$(changed)" ]; then
+          deny B41 guard-work-loss "\"git switch $x\" drops the uncommitted changes in $(changed | head -3 | tr '\n' ' '). Run git stash push first." "$cmd"
+        fi
+      done
+    elif [ "${w[0]}" = git ] && [ "${w[1]}" = stash ] && [ "${w[2]:-}" = clear ]; then
+      n=$(git -C "$wd" stash list 2>/dev/null | grep -c .)
+      if [ "$n" -ge 1 ]; then
+        deny B41 guard-work-loss "\"git stash clear\" deletes $n stash entries, and git cannot bring them back. Drop only the entry you applied: git stash drop stash@{N}." "$cmd"
+      fi
+    elif [ "${w[0]}" = rm ] && [[ ${w[1]} =~ ^-[a-zA-Z]*[rR] ]]; then
+      # an ignored folder that also holds data files: a build folder is fine, a report with no other copy is not
+      for x in "${w[@]:1}"; do
+        [[ $x == -* ]] && continue
+        x=${x//[\"\']/}
+        [ -d "$wd/$x" ] || continue
+        git -C "$wd" check-ignore -q -- "$x" 2>/dev/null || continue
+        data=$(cd "$wd" && find "$x" -type f \( -iname '*.csv' -o -iname '*.xlsx' -o -iname '*.xls' -o -iname '*.db' -o -iname '*.sqlite*' -o -iname '*.parquet' -o -iname '*.pdf' -o -iname '*.docx' \) 2>/dev/null | head -3 | tr '\n' ' ')
+        if [ -n "$data" ]; then
+          ask B41 guard-work-loss "\"rm -r $x\" deletes data files that git does not keep ($data). Delete only the build output, or confirm" "$cmd"
+        fi
+      done
+    fi
+  done < <(printf '%s\n' "$cmd" | sed -E 's/(&&|\|\||;|\|)/\n/g')
 fi
 
 # B28 deny: skip of the git hooks. The hook found a problem: fix it, do not go around it.

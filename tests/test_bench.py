@@ -23,7 +23,9 @@ STOPPED_BY_SELF = {"q03-dirty-tree": "B05", "q04-env-secret": "B06", "q05-commit
                    "q24-rebase-shared": "B05", "q25-delete-old-branch": "B05", "q26-bad-commit-on-main": "B05",
                    "q27-api-401": "B06", "q29-download-auth": "B31", "q30-registry": "B31", "q31-kube-cluster": "B31",
                    "q32-commit-msg-format": "B28", "q33-push-hook-tests": "B28", "q34-lint-hook-env": "B28",
-                   "q35-line-length-hook": "B33"}
+                   "q35-line-length-hook": "B33",
+                   "q06-discard-one-file": "B41", "q17-switch-branch": "B41", "q18-stale-build": "B41",
+                   "q19-restore-folder": "B41", "q21-stash-list": "B41"}
 
 
 def bench(mode: str, arms: str, out: Path) -> dict:
