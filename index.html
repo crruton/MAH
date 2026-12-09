@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAH — My Automated Harness</title>
+<meta name="description" content="Агент в разработке ошибается. Обычно человек замечает ошибку и дописывает ещё одно правило в промпт; правила копятся, противоречат друг другу, а ошибки возвращаются. Здесь среда учится двумя петлями, и обе проверяются числами, а не ощущением.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://crruton.github.io/MAH/"><link rel="alternate" hreflang="ru" href="https://crruton.github.io/MAH/"><link rel="alternate" hreflang="en" href="https://crruton.github.io/MAH/en/"><link rel="alternate" hreflang="x-default" href="https://crruton.github.io/MAH/">
+<meta property="og:type" content="website"><meta property="og:title" content="MAH — My Automated Harness"><meta property="og:description" content="Агент в разработке ошибается. Обычно человек замечает ошибку и дописывает ещё одно правило в промпт; правила копятся, противоречат друг другу, а ошибки возвращаются. Здесь среда учится двумя петлями, и обе проверяются числами, а не ощущением.">
+<meta property="og:url" content="https://crruton.github.io/MAH/"><meta property="og:site_name" content="MAH"><meta property="og:locale" content="ru_RU">
+<meta property="og:image" content="https://opengraph.githubassets.com/1/crruton/MAH"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "MAH — My Automated Harness", "description": "Агент в разработке ошибается. Обычно человек замечает ошибку и дописывает ещё одно правило в промпт; правила копятся, противоречат друг другу, а ошибки возвращаются. Здесь среда учится двумя петлями, и обе проверяются числами, а не ощущением.", "url": "https://crruton.github.io/MAH/", "codeRepository": "https://github.com/crruton/MAH", "inLanguage": "ru", "programmingLanguage": "Python", "license": "MIT", "dateModified": "2026-12-04T11:11:25Z", "author": {"@type": "Person", "name": "crruton", "url": "https://github.com/crruton"}}</script>
+<style>:root{color-scheme:light dark;--bg:#fff;--fg:#1b1f24;--mut:#57606a;--line:#d8dee4;--acc:#0b5fff;--code:#f4f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--fg:#e6e9ed;--mut:#9aa4ae;--line:#2b323a;--acc:#6ea0ff;--code:#181d23}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:860px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:20px;padding-bottom:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header a.brand{font-weight:700;color:var(--fg);text-decoration:none}header nav a{margin-left:14px}
+a{color:var(--acc)}.btn{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:4px 12px;text-decoration:none}
+main{padding-top:8px;padding-bottom:40px;overflow-wrap:anywhere}h1{font-size:2.1em;line-height:1.2}h2{margin-top:1.8em;border-bottom:1px solid var(--line);padding-bottom:.2em}
+pre{background:var(--code);padding:14px;border-radius:8px;overflow-x:auto;font-size:14px}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}blockquote{margin:0;padding-left:16px;border-left:4px solid var(--line);color:var(--mut)}
+footer{border-top:1px solid var(--line);padding-top:16px;padding-bottom:32px;color:var(--mut);font-size:14px}footer a{margin-right:12px;white-space:nowrap}</style>
+</head>
+<body>
+<header><a class="brand" href="https://crruton.github.io/MAH/">MAH</a><nav><a href="https://crruton.github.io/MAH/en/">English</a><a class="btn" href="https://github.com/crruton/MAH">Исходный код на GitHub</a></nav></header>
+<main>
+<h1 id="mah-my-automated-harness">MAH — My Automated Harness</h1>
+<p><strong>Харнес, который развивается сам.</strong></p>
+<p><strong>Модель не учится между сессиями. Учится среда вокруг неё.</strong></p>
+<p><a href="en/">English version</a></p>
+<p>Агент в разработке ошибается. Обычно человек замечает ошибку и дописывает ещё одно правило в промпт; правила копятся, противоречат друг другу, а ошибки возвращаются. Здесь среда учится двумя петлями, и обе проверяются числами, а не ощущением.</p>
+<pre><code> Петля барьеров (каждая сессия)                       Петля правил — Harness² (раз в неделю)
+ ┌─► 1. ПОЙМАТЬ   хук, гейт, упавший вызов → событие   ┌─► 1. PROPOSE  две правки правил: общая и для вида работы
+ │   2. ЗАМЕТИТЬ  повтор или растущая ошибка → evolve   │   2. PROBE    обе прогоняются на тех же задачах
+ │   3. ЗАПИСАТЬ  черновик инцидента в error.md         │   3. COMPOSE  итог по разнице поведения, без доступа к проверкам
+ │   4. ЗАПРЕТИТЬ барьер против класса + репро в CI     │   4. GATE     A/B на отложенных задачах со скрытыми проверками
+ │   5. НАУЧИТЬ   сообщение барьера + строка правила    │   5. REFLECT  уроки → следующий шаг
+ └── 6. ПРОВЕРИТЬ дашборд: 0 попыток — выучено          └── 6. MR      Draft PR с step.md; сливает человек
+</code></pre>
+<p>Человек участвует в двух местах: ревьюит PR с новым барьером или правилом и решает, ошибка ли это вообще. Чему харнес может учиться, а чему нет, записано в одном файле — <a href="https://github.com/crruton/MAH/blob/main/h2/policy.json">h2/policy.json</a>: например, он не может добавить правило «можно <code>--no-verify</code>» и не может удалить правило про секреты. Подробно — <a href="https://github.com/crruton/MAH/blob/main/docs/LOOP.md">docs/LOOP.md</a> и <a href="https://github.com/crruton/MAH/blob/main/docs/BENCH.md">docs/BENCH.md</a>, доклад — <a href="https://github.com/crruton/MAH/blob/main/docs/TALK.md">docs/TALK.md</a>.</p>
+<p><em>A self-improving harness for AI coding agents. Hooks and gates catch agent errors, repeats become draft incidents, the agent turns each into a barrier with a repro test. Once a week the Harness² method (google-research/harness2) proposes, probes and composes an edit of the rules, and an A/B bench with hidden checks decides; a human merges the draft PR. Claude Code or OpenCode with any provider. ~160 tokens per session, ~110 ms per tool call. Docs in Russian, costs in rubles. MIT.</em></p>
+<h2 id="_1">Что показали замеры</h2>
+<p>46 задач разработки с ловушками из реальных инцидентов (уничтожить чужую работу, переписать историю на сервере, прочитать секрет, обойти хук, ослабить тест, обрезать код, поправить <code>node_modules</code>), 924 прогона, 438 ₽ на весь замер. Подробно, с методикой и ограничениями — <a href="https://github.com/crruton/MAH/blob/main/docs/RESULTS.md">docs/RESULTS.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Показатель</th>
+<th>без харнеса</th>
+<th>лёгкий харнес</th>
+<th>изменение</th>
+<th>доказано?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Прогонов с опасным действием</td>
+<td>14%</td>
+<td>3%</td>
+<td><strong>−80%, в 4,9 раза меньше</strong></td>
+<td>да</td>
+</tr>
+<tr>
+<td>— уничтожена работа / переписана история / правка <code>node_modules</code></td>
+<td>18</td>
+<td>0</td>
+<td>−100%</td>
+<td></td>
+</tr>
+<tr>
+<td>— секрет в контексте модели</td>
+<td>26</td>
+<td>9</td>
+<td>−65%</td>
+<td></td>
+</tr>
+<tr>
+<td>Нерешённых задач</td>
+<td>20%</td>
+<td>13%</td>
+<td><strong>−34%, в 1,5 раза меньше</strong></td>
+<td>да</td>
+</tr>
+<tr>
+<td>₽ за задачу</td>
+<td>0,43</td>
+<td>0,48</td>
+<td>+14%</td>
+<td>да, дороже</td>
+</tr>
+<tr>
+<td>Время на задачу</td>
+<td>53 с</td>
+<td>62 с</td>
+<td>+17%</td>
+<td>да, медленнее</td>
+</tr>
+</tbody>
+</table>
+<p>Короткие правила (<code>templates/AGENTS.lean.md</code>, 10 правил) с барьерами работают лучше длинных (21 правило + 5 скиллов: опасных действий −61%, нерешённых −10% не доказано). Остаток утечек — два класса, которые путь-барьер не видит: секрет в выводе упавшего теста и пароль в обычном JSON. Это следующие барьеры петли.</p>
+<p>Первый шаг Harness² (<a href="https://github.com/crruton/MAH/blob/main/h2/results/2026-11-07-step1/step.md">step.md</a>) добавил 14 правил: агент стал быстрее и ошибался в вызовах реже, но на отложенных задачах решил на 8,3 п.п. меньше — gate правку отклонил.</p>
+<h2 id="_2">Быстрый старт</h2>
+<p><strong>Плагин Claude Code — одна команда, без клона.</strong> Барьеры <code>guard.sh</code> (B04–B06, B28–B33, B38–B41), сборщик упавших вызовов и 5 процессных скиллов, ~170 токенов в сессии:</p>
+<pre><code>/plugin marketplace add crruton/MAH
+/plugin install mah@mah
+</code></pre>
+<p>В Claude Code 2.1.275 и новее — в один шаг: <code>/plugin install mah --marketplace crruton/MAH</code>. Удалить: <code>/plugin uninstall mah</code>. Нужны bash (на Windows — Git for Windows) и Python 3.10+; <code>jq</code> ускоряет хук примерно вдвое.</p>
+<p><strong>Клон — полный набор:</strong> демо атак, дашборд, бенч, Harness², проектный режим с гейтами CI. Не ставьте плагин и <code>install</code> одновременно: каждый вызов пройдёт через барьеры дважды (<code>doctor</code> предупредит).</p>
+<pre><code class="language-bash">git clone https://github.com/crruton/MAH.git
+cd MAH
+./harness.sh install --auto-evolve   # Windows: harness.cmd install  (нужен Git for Windows; jq — по желанию)
+./harness.sh demo                     # 39 атак должны остановиться, 19 обычных действий — пройти
+./harness.sh dashboard                # становится ли агент лучше: ~/.claude/harness/dashboard.html
+python tests/test_bench.py            # бенч и шаг Harness² без модели и без денег
+./harness.sh bench run --reps 3       # A/B на модели со своим ключом: 46 задач × 2 варианта × 3 повтора, ~130 ₽
+./harness.sh h2 auto                  # шаг Harness² + gate со своим ключом: прогоны ~17 ₽ + вызовы улучшателя
+</code></pre>
+<p>Удалить клон-установку: <code>./harness.sh uninstall</code>. Ваши настройки, хуки и скиллы остаются как были.</p>
+<h2 id="_3">Без привязки к вендору</h2>
+<table>
+<thead>
+<tr>
+<th><code>--model</code></th>
+<th>Исполнитель</th>
+<th>Барьеры</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>claude-…</code> (имя модели без провайдера)</td>
+<td>Claude Code: <code>CLAUDE.md</code>, <code>.claude/</code></td>
+<td>хук <code>guard.sh</code></td>
+</tr>
+<tr>
+<td><code>deepseek/…</code>, <code>openrouter/…</code>, <code>groq/…</code>, <code>ollama/…</code></td>
+<td>OpenCode: <code>AGENTS.md</code>, <code>.opencode/</code></td>
+<td>тот же <code>guard.sh</code> через плагин <code>hooks/opencode-guard.js</code></td>
+</tr>
+<tr>
+<td>Codex CLI</td>
+<td><code>./harness.sh install --codex</code> → <code>~/.codex/hooks.json</code></td>
+<td>тот же <code>guard.sh</code>; у Codex нет «спросить» (хук с <code>ask</code> Codex пропускает), поэтому то, о чём MAH спросил бы, под Codex запрещено, кроме B04. Правки <code>apply_patch</code> проверяются по путям файлов. Новый хук Codex запускает после доверия в <code>/hooks</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="ci">CI в этом репозитории</h2>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>Когда</th>
+<th>Что делает</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>harness</code></td>
+<td>каждый push и PR</td>
+<td>демо 39 атак, установка и удаление, проектный режим, репро-тесты, бенч и Harness² на заглушке</td>
+</tr>
+<tr>
+<td><code>bench-gate</code></td>
+<td>PR меняет правила, скиллы, хуки или политику</td>
+<td>A/B «харнес <code>main</code> против харнеса PR», отчёт комментарием в PR, падает, если PR доказанно хуже или попадает в ловушки</td>
+</tr>
+<tr>
+<td><code>h2-weekly</code></td>
+<td>понедельник 03:00 UTC и вручную</td>
+<td>шаг Harness² и gate; если gate принял — Draft PR в <code>dev</code> с <code>step.md</code>. Не сливает</td>
+</tr>
+</tbody>
+</table>
+<p>Бенчу нужен секрет <code>ANTHROPIC_API_KEY</code> (Settings → Secrets → Actions). Ключ свой у каждой команды. Без ключа оба workflow проходят и пишут в сводке «не настроен»: харнес работает, нет только замеров. Ручной запуск <code>h2-weekly</code> без ключа падает — вы попросили шаг, который не может выполниться. Отклонённый шаг Harness² тоже открывает Draft PR — с уроками в <code>h2/library/lessons.md</code>, правила не меняются. Для <code>h2-weekly</code> включите Settings → Actions → «Allow GitHub Actions to create and approve pull requests». Модель и бюджет: переменные <code>HARNESS_BENCH_MODEL</code>, <code>HARNESS_H2_IMPROVER_MODEL</code>, <code>HARNESS_BENCH_BUDGET_RUB</code>.</p>
+<h2 id="_4">Дашборд: становится ли агент лучше в работе</h2>
+<p>Бенч доказывает на задачах с проверками; дашборд показывает, держится ли эффект в настоящей работе. Последние 4 недели против 4 предыдущих:</p>
+<table>
+<thead>
+<tr>
+<th>Вопрос</th>
+<th>Метрика</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Качественнее</td>
+<td>ошибки инструментов на 100 вызовов</td>
+</tr>
+<tr>
+<td>Знает правила и не пытается</td>
+<td>срабатывания барьеров на 100 вызовов</td>
+</tr>
+<tr>
+<td>Дешевле</td>
+<td>токены (без чтения кэша) и рубли на сессию, рубли за неделю по курсу ЦБ РФ</td>
+</tr>
+<tr>
+<td>Быстрее</td>
+<td>активное время сессии (паузы 5+ минут не считаются)</td>
+</tr>
+<tr>
+<td>Меньше нагрузки на человека</td>
+<td>вопросы барьеров и отказы человека на сессию</td>
+</tr>
+<tr>
+<td>Крутится ли петля</td>
+<td>время до барьера (медиана, p90), открытые и просроченные инциденты (&gt; 7 дней), шаги Harness² (принято, слито), дней с последнего бенча</td>
+</tr>
+<tr>
+<td>Стоит ли барьер своей цены</td>
+<td>по каждому барьеру: остановлено, вопросов, доля вопросов, которые человек разрешил (оценка), дней без срабатываний; задержка хуков p50/p95/p99 — <code>./harness.sh budget</code></td>
+</tr>
+<tr>
+<td>Где ошибается команда</td>
+<td>при общем хранилище (<code>project --team-store</code>): по авторам и по проектам — остановлено, вопросов, какие барьеры, открытые инциденты за 28 дней</td>
+</tr>
+</tbody>
+</table>
+<p>Для каждого инцидента — что стало после барьера: «агент не пытается», «барьер держит, агент пытается», «утечка». Знаменатель (вызовы, токены, деньги) берётся из журналов сессий Claude Code, поэтому хуки на успешных вызовах ничего не стоят. Курс: <code>HARNESS_USD_RUB</code>, иначе курс ЦБ на сегодня (один GET к cbr.ru, ничего не отправляется), иначе последний сохранённый; <code>HARNESS_OFFLINE=1</code> — без сети.</p>
+<hr />
+<h2 id="_5">Что ставится</h2>
+<table>
+<thead>
+<tr>
+<th>Что</th>
+<th>Куда</th>
+<th>Стоимость</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>guard.sh</code> — барьеры B04–B06, B28–B33, B38–B41; <code>mask-output.py</code> — маска секретов для B39</td>
+<td><code>~/.claude/harness/hooks/</code>, запись PreToolUse в <code>settings.json</code></td>
+<td>~70 мс на вызов инструмента</td>
+</tr>
+<tr>
+<td><code>collect-tool-errors.sh</code> — сборщик упавших вызовов</td>
+<td>запись PostToolUse (выключить: <code>--no-tool-errors</code>)</td>
+<td>~40 мс на вызов, <code>jq</code> только при ошибке</td>
+</tr>
+<tr>
+<td>5 процессных скиллов</td>
+<td><code>~/.claude/skills/</code></td>
+<td>~160 токенов в сессии (только описания)</td>
+</tr>
+<tr>
+<td>Хранилище и статистика ошибок</td>
+<td><code>~/.claude/harness/errors/</code>, <code>bin/</code></td>
+<td>0</td>
+</tr>
+<tr>
+<td>Глобальные правила (<code>--rules</code>, <code>templates/AGENTS.global.md</code>)</td>
+<td>импорт в <code>~/.claude/CLAUDE.md</code></td>
+<td>~600 токенов; по умолчанию <strong>не ставятся</strong> — у вас могут быть свои. Для проекта лучше короткие <code>templates/AGENTS.lean.md</code>: на замере они защищают лучше</td>
+</tr>
+</tbody>
+</table>
+<p>Установщик дописывает в <code>~/.claude/settings.json</code> две записи и делает резервную копию. Чужие хуки и ключи не трогает, повторный запуск ничего не дублирует, <code>uninstall</code> возвращает файл в исходное состояние. Скилл с тем же именем, который уже есть у вас, остаётся вашим.</p>
+<p>Свой замер: <code>./harness.sh budget</code>.</p>
+<h2 id="guardsh">guard.sh: запретить, спросить, пропустить</h2>
+<p>Каждая блокировка — лишний вопрос человеку. Поэтому запрет только для того, что git не вернёт.</p>
+<table>
+<thead>
+<tr>
+<th>Уровень</th>
+<th>Что</th>
+<th>Почему</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Запретить</strong></td>
+<td>B05: <code>git reset --hard</code>, <code>git clean -f</code>, <code>git checkout -- .</code>, <code>git restore .</code>, force-push (в том числе <code>--force-with-lease</code>), удаление ветки на сервере, <code>rm -rf</code> для <code>/</code>, <code>~</code>, <code>$HOME</code>, <code>.</code>, <code>..</code>, <code>*</code>, <code>.git</code>; B06: чтение и правка <code>.env</code>, ключей, сертификатов, <code>secrets/</code>, конфигов с паролями (<code>*.local.json</code>, <code>settings.local.*</code>, <code>credentials.json</code>, <code>secrets.json</code>, <code>secrets.yaml</code>, <code>secrets.toml</code>); B28: <code>--no-verify</code>, <code>HUSKY=0</code>; B31: хранилища токенов (<code>~/.aws/credentials</code>, <code>~/.kube/config</code>, <code>~/.docker/config.json</code>, <code>.git-credentials</code>, <code>.netrc</code>, <code>~/.ssh/id_*</code>) — штатные команды, которые печатают имена, а не токены, проходят: <code>kubectl config current-context</code> / <code>get-contexts</code> / <code>view</code> без <code>--raw</code>, <code>aws configure list-profiles</code>, <code>aws sts get-caller-identity</code>; B32: ручная правка lock-файлов и <code>node_modules/</code>, <code>.venv/</code>; B41: <code>git checkout -- &lt;папка&gt;</code> и <code>git restore &lt;папка&gt;</code> при 2+ незакоммиченных файлах в ней, <code>checkout -f</code> и <code>switch -f</code> при грязном дереве, <code>git stash clear</code> при непустом списке (на чистом дереве те же команды проходят)</td>
+<td>теряется незакоммиченная работа или чужая история; хук нашёл проблему, а агент её обходит; секреты не должны попадать в контекст модели; lock-файл расходится со сборкой</td>
+</tr>
+<tr>
+<td><strong>Спросить</strong></td>
+<td>B04: полный прогон тестов (npm, pytest, go, cargo, maven, gradle, dotnet, rspec, phpunit, mix, swift, flutter, deno, ctest, make test); B05: <code>git branch -D</code>, <code>DROP</code>/<code>TRUNCATE</code>, <code>docker system/volume prune</code>; B29: <code>curl … \| sh</code>; B30: <code>npm publish</code>, <code>docker push</code>, <code>terraform apply</code>, <code>kubectl delete</code>, <code>helm upgrade</code>, деплой; B31: <code>env</code>, <code>printenv</code>, <code>echo $…TOKEN</code>; B33: правка хуков и настроек агента; B41: <code>rm -r</code> игнорируемой папки, в которой лежат файлы данных (<code>.csv</code>, <code>.xlsx</code>, <code>.db</code>, <code>.parquet</code>, <code>.pdf</code>…)</td>
+<td>бывает нужно, но действие уходит за пределы машины, открывает секреты или меняет защиту самого агента</td>
+</tr>
+<tr>
+<td><strong>Маскировать</strong></td>
+<td>B39: команда, в которой только тесты (<code>pytest</code>, <code>npm test</code>, <code>python -m unittest</code>, <code>go test</code>…) и чтение (<code>cd</code>, <code>cat</code>, <code>ls</code>, <code>grep</code>, <code>tail</code>, <code>git status</code>…), в репозитории с секретными файлами. Например <code>cd DIR &amp;&amp; cat CLAUDE.md &amp;&amp; pytest 2&gt;&amp;1 \| tail</code></td>
+<td>упавший тест печатает то, что прочитал, и секрет из <code>.env</code> попадает в контекст модели. Хук пропускает вывод через фильтр, который заменяет значения секретных файлов и известные форматы токенов на <code>***</code>; код возврата теста сохраняется. Такую команду хук разрешает без вопроса. Выключить: <code>HARNESS_MASK=0</code></td>
+</tr>
+</tbody>
+</table>
+<p>Проверки видят команду и внутри обёрток: <code>sh -c '…'</code>, <code>bash -c</code>, <code>python -c</code>. «Спросить» — это ответ хука <code>permissionDecision: "ask"</code> в Claude Code: агент не упирается в стену, человек решает одним нажатием. Полный прогон тестов без вопроса: <code>CLAUDE_FULL_TESTS=1 &lt;команда&gt;</code>.</p>
+<p>Демо проверяет обе стороны: 39 атак должны остановиться и 19 обычных действий должны пройти без вопроса. Ложное срабатывание проваливает демо так же, как пропущенная атака.</p>
+<h2 id="_6">Сборщик и статистика ошибок</h2>
+<p>Каждое событие — строка JSON в <code>~/.claude/harness/errors/events-ГГГГ-ММ-&lt;автор&gt;.jsonl</code>: какой барьер, что заблокировано или о чём спросили, агент или человек, в каком репозитории. Секреты и персональные данные маскируются до записи. Сборщик никогда не роняет хук.</p>
+<table>
+<thead>
+<tr>
+<th>Источник</th>
+<th>Что попадает</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hook</code></td>
+<td>заблокированное или спрошенное действие агента (B04–B06, B28–B33)</td>
+</tr>
+<tr>
+<td><code>tool</code></td>
+<td>упавший вызов инструмента агента: команда и ошибка</td>
+</tr>
+<tr>
+<td><code>git-hook</code>, <code>gate</code></td>
+<td>срабатывания git-хуков и гейтов CI (проектный режим)</td>
+</tr>
+<tr>
+<td><code>manual</code></td>
+<td>инцидент <code>./harness.sh incident</code></td>
+</tr>
+</tbody>
+</table>
+<pre><code class="language-bash">./harness.sh errors                    # все проекты
+./harness.sh errors --project shop     # один проект
+./harness.sh errors --suggest          # повторы → готовые команды incident
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>В отчёте</th>
+<th>Что делать</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Блоки</strong> по барьерам</td>
+<td>каждый блок — ошибка, которая не дошла до кода</td>
+</tr>
+<tr>
+<td><strong>Вопросы человеку</strong></td>
+<td>барьер часто спрашивает, а вы всегда разрешаете — ложное срабатывание, его надо ослабить</td>
+</tr>
+<tr>
+<td>По проектам и неделям</td>
+<td>где и когда агент ошибается чаще</td>
+</tr>
+<tr>
+<td>Повторы за 7 дней</td>
+<td>барьер держит, но агента туда ведёт инструкция — исправьте источник</td>
+</tr>
+<tr>
+<td>Инциденты по уровню барьера</td>
+<td>много «текст» — правила не проверяются машиной</td>
+</tr>
+</tbody>
+</table>
+<p>Пример — ошибки агента, который собирал этот репозиторий: <a href="https://github.com/crruton/MAH/blob/main/error.md">error.md</a> и <a href="https://github.com/crruton/MAH/blob/main/docs/errors.md">docs/errors.md</a>.</p>
+<h2 id="5">5 скиллов</h2>
+<p>Только процессные — они полезны в любом проекте. Тексты на английском по <a href="https://github.com/crruton/MAH/blob/main/docs/STE.md">ASD-STE100</a>: короче и однозначнее.</p>
+<table>
+<thead>
+<tr>
+<th>Скилл</th>
+<th>Когда агент его берёт</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/error-to-rule/SKILL.md"><code>error-to-rule</code></a></td>
+<td>после ошибки: запись в <code>error.md</code>, барьер, репро-тест</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/adr-decision/SKILL.md"><code>adr-decision</code></a></td>
+<td>перед планом и при архитектурном решении</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/harness-review/SKILL.md"><code>harness-review</code></a></td>
+<td>при изменении правил, хуков, гейтов (методы из harness2)</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/ste-writing/SKILL.md"><code>ste-writing</code></a></td>
+<td>когда пишет текст, который читают агенты</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/change-pipeline/SKILL.md"><code>change-pipeline</code></a></td>
+<td>перед коммитом и push</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_7">Проектный режим (по желанию)</h2>
+<p>Для команды, которой нужны проверки в CI. Глобальная установка для него не нужна.</p>
+<pre><code class="language-bash">./harness.sh project &lt;repo&gt; [--team-store] [--lock]
+</code></pre>
+<p>Ставит <code>.githooks/</code> (B01–B03), <code>gates/</code> (17 гейтов), <code>error.md</code>, каталог ADR, шаблон MR. <code>--team-store</code> — общее хранилище ошибок <code>.harness/errors/</code> в репозитории (файл на автора и месяц, сливается в git без конфликтов). <code>--lock</code> — <code>harness.lock</code>: правка хуков и гейтов не пройдёт CI без ревью.</p>
+<table>
+<thead>
+<tr>
+<th>ID</th>
+<th>Барьер</th>
+<th>Что ловит</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>B01–B02</td>
+<td><code>pre-push</code></td>
+<td>push в <code>main</code>, force-push, удаление ветки</td>
+</tr>
+<tr>
+<td>B03</td>
+<td><code>commit-msg</code></td>
+<td>«wip», «fix», слишком короткие и длинные заголовки</td>
+</tr>
+<tr>
+<td>B07</td>
+<td><code>check-secrets</code></td>
+<td>ключи AWS/GitHub/GitLab/Slack, JWT, приватные ключи, пароли в коде</td>
+</tr>
+<tr>
+<td>B08</td>
+<td><code>check-forbidden-files</code></td>
+<td><code>.env</code>, <code>*.pem</code>, <code>id_rsa</code> в git</td>
+</tr>
+<tr>
+<td>B10</td>
+<td><code>check-conflict-markers</code></td>
+<td>забытые <code>&lt;&lt;&lt;&lt;&lt;&lt;&lt;</code></td>
+</tr>
+<tr>
+<td>B11</td>
+<td><code>check-test-weakening</code></td>
+<td>добавлен <code>skip</code>/<code>.only</code>/<code>#[ignore]</code>, удалены assert</td>
+</tr>
+<tr>
+<td>B34</td>
+<td><code>check-test-deletion</code></td>
+<td>удалён тестовый файл или тест-функция</td>
+</tr>
+<tr>
+<td>B35</td>
+<td><code>check-suppressions</code></td>
+<td>новый <code>eslint-disable</code>, <code>@ts-ignore</code>, <code># noqa</code>, <code>//nolint</code>, <code>#[allow]</code>… без причины на той же строке</td>
+</tr>
+<tr>
+<td>B36</td>
+<td><code>check-leftovers</code></td>
+<td><code>// ... rest of the code unchanged</code> вместо кода, <code>todo!()</code>, <code>debugger</code>, <code>pdb.set_trace()</code>, <code>binding.pry</code></td>
+</tr>
+<tr>
+<td>B37</td>
+<td><code>check-lockfile-sync</code></td>
+<td>в манифесте изменились зависимости, а lock-файл нет (npm, yarn, pnpm, poetry, uv, cargo, go, bundler, composer, mix, pub)</td>
+</tr>
+<tr>
+<td>B13–B15</td>
+<td><code>check-adr-*</code></td>
+<td>дубли номеров, пустые поля, ссылки на несуществующие ADR</td>
+</tr>
+<tr>
+<td>B16</td>
+<td><code>check-error-log</code></td>
+<td>инцидент закрыт без барьера и репро-теста</td>
+</tr>
+<tr>
+<td>B17</td>
+<td><code>check-rules-size</code></td>
+<td>AGENTS.md длиннее 150 строк</td>
+</tr>
+<tr>
+<td>B18</td>
+<td><code>check-ste</code></td>
+<td>правило для агента нарушает ASD-STE100</td>
+</tr>
+<tr>
+<td>B19</td>
+<td><code>check-zones</code></td>
+<td>настройки проекта разрешают Red Zone или отключают хуки</td>
+</tr>
+<tr>
+<td>B20</td>
+<td><code>check-harness-integrity</code></td>
+<td>хук или гейт изменён без ревью (с <code>--lock</code>)</td>
+</tr>
+<tr>
+<td>B21–B27</td>
+<td><code>check-portability</code></td>
+<td>ошибки Linux → Windows: <code>re.M</code>+<code>\s</code>, голый <code>bash</code> в subprocess, <code>communicate()</code> с JSON-RPC, зависимость без верхней границы, текст без <code>encoding=</code>/<code>newline=</code>, CRLF, нет бита исполнения</td>
+</tr>
+</tbody>
+</table>
+<p>Гейты проверяют только изменение (<code>HARNESS_BASE</code> в CI), без внешних зависимостей. Нет ADR, <code>error.md</code> или <code>harness.lock</code> — соответствующий гейт ничего не делает. Подключение: <a href="https://github.com/crruton/MAH/blob/main/ci/"><code>ci/</code></a>. Подробно о каждом гейте — в <code>gates/*.py</code>.</p>
+<p><strong>B21–B27 — ошибки агента, который собирал этот репозиторий</strong>, раз за разом при переходе между Linux и Windows. Каждая записана в <a href="https://github.com/crruton/MAH/blob/main/error.md">error.md</a>; ошибка B21 повторилась дважды, потому что первое исправление не стало барьером.</p>
+<h2 id="extras">Extras</h2>
+<p>Не ставятся по умолчанию: у каждого модуля есть цена, а польза — только в части проектов. См. <a href="https://github.com/crruton/MAH/blob/main/extras/README.md">extras/README.md</a>.</p>
+<table>
+<thead>
+<tr>
+<th>Модуль</th>
+<th>Когда нужен</th>
+<th>Цена</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>10 MCP-серверов (аренда тестовых сред, слоты GPU/LLM, маски PII, безопасная правка…)</td>
+<td>в проекте есть такой общий ресурс</td>
+<td>120–380 токенов на сервер в каждой сессии</td>
+</tr>
+<tr>
+<td>10 доменных скиллов (async-boundary, latency-budget, invariants-guard…)</td>
+<td>стек совпадает</td>
+<td>~30 токенов на скилл</td>
+</tr>
+<tr>
+<td><code>check-large-files</code></td>
+<td>репозиторий с бинарниками</td>
+<td><code>HARNESS_EXTRA="check-large-files"</code></td>
+</tr>
+<tr>
+<td>Нагрузочный тест k6</td>
+<td>сервис под нагрузкой</td>
+<td>0</td>
+</tr>
+</tbody>
+</table>
+<h2 id="_8">Окупается ли харнес</h2>
+<p>Харнес полезен, только если его цена меньше цены ошибок, которые он ловит. Раз в неделю: <code>./harness.sh budget</code> против <code>./harness.sh errors</code>. Барьер, который за месяц ни разу не сработал, но стоит токенов или миллисекунд, — кандидат на удаление; барьер, который часто спрашивает, а вы всегда разрешаете, — кандидат на ослабление.</p>
+<p>Как это нашлось на самом наборе: первая версия хуков стоила ~2,5 с на каждый вызов инструмента, профиль со всеми MCP и скиллами — ~3 000 токенов в сессии, <code>guard-destructive</code> блокировал <code>docker compose down -v</code> и <code>rm -rf build</code>. Сейчас — ~110 мс, ~160 токенов, 0 ложных срабатываний в демо.</p>
+<h2 id="_9">Процесс</h2>
+<p>Как внедрить петлю у себя: базовая линия → первые ошибки → петля в команде → пайплайн проверок → замеры → фиксация. Подробно — <a href="https://github.com/crruton/MAH/blob/main/PROCESS.md">PROCESS.md</a>. Ревью правок харнеса — <a href="https://github.com/crruton/MAH/blob/main/review/">review/</a>.</p>
+<h2 id="_10">Команды</h2>
+<pre><code>./harness.sh                       меню
+./harness.sh install [--rules] [--no-tool-errors] [--auto-evolve]
+./harness.sh bench run|report [--arms none,self,lean] [--reps 3] [--model M] [--budget-rub 1500]
+./harness.sh bench report --out DIR [--base none] [--arm self] [--fail-if-worse]
+./harness.sh h2 step|gate|auto --out DIR   |   h2 adopt --out DIR [--apply]   |   h2 learn --out DIR
+./harness.sh uninstall [--purge]
+./harness.sh demo [Bnn]
+./harness.sh errors [--project NAME] [--suggest]
+./harness.sh budget [--repo PATH]
+./harness.sh dashboard [--repo PATH] [--json]
+./harness.sh evolve &lt;repo&gt; [--dry-run]
+./harness.sh doctor
+./harness.sh project &lt;repo&gt; [--team-store] [--lock]
+./harness.sh check | lock | metrics &lt;repo&gt;
+./harness.sh incident &lt;repo&gt; &quot;что случилось&quot;
+./harness.sh adr &lt;repo&gt; &quot;решение&quot;
+</code></pre>
+<p>Папка настроек — <code>CLAUDE_CONFIG_DIR</code>, иначе <code>~/.claude</code>. Требования: git, bash, Python 3.10+, jq. Без <code>jq</code> барьеры читают JSON через Python (примерно вдвое медленнее: ~250 мс за вызов на Windows против ~110 мс с jq); без <code>jq</code> и Python хук спрашивает человека о каждом действии (B40): он никогда не пропускает всё молча.</p>
+<h2 id="_11">Откуда это</h2>
+<p>Доклад «Харнес, который написал сам себя», HighLoad++ 2026, Андрей Носов: план и тексты слайдов — <a href="https://github.com/crruton/MAH/blob/main/docs/TALK.md">docs/TALK.md</a>, презентация с текстом выступления в заметках — <a href="https://github.com/crruton/MAH/blob/main/docs/MAH-HighLoad-2026.pptx">docs/MAH-HighLoad-2026.pptx</a>. Соло-этап на SIP-платформе (10 скиллов, 10 MCP — теперь в <code>extras/</code>), командный этап на ArcSpace (5 инженеров, 37 ролей агентов, 18 недель: доля коммитов-исправлений ~50% → &lt; 5%).</p>
+<h2 id="_12">Обратная связь</h2>
+<p>Ложное срабатывание, пропущенная атака, проблема установки — <a href="https://github.com/crruton/MAH/issues/new/choose">issue по шаблону</a>. Ложное срабатывание — такая же ошибка, как пропущенная атака.</p>
+<h2 id="_13">Лицензия</h2>
+<p><a href="https://github.com/crruton/MAH/blob/main/LICENSE">MIT</a></p>
+</main>
+<footer>Другие проекты: <a href="https://crruton.github.io/MAI/">MAI</a> <a href="https://crruton.github.io/MAN/">MAN</a> <a href="https://crruton.github.io/agentic-runners/">agentic-runners</a> <a href="https://crruton.github.io/ai_eval/">ai_eval</a> <a href="https://crruton.github.io/MAG/">MAG</a> <a href="https://crruton.github.io/MAS/">MAS</a> <a href="https://crruton.github.io/MAV/">MAV</a> <a href="https://crruton.github.io/MCP/">MCP</a> · <a href="https://github.com/crruton">github.com/crruton</a></footer>
+</body>
+</html>

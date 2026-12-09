@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAH — My Automated Harness</title>
+<meta name="description" content="A coding agent makes mistakes. Usually a human notices and adds one more line to the prompt; the lines pile up, contradict each other, and the mistakes come back. MAH makes the environment learn in two loops, and both are checked with numbers:">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://crruton.github.io/MAH/en/"><link rel="alternate" hreflang="ru" href="https://crruton.github.io/MAH/"><link rel="alternate" hreflang="en" href="https://crruton.github.io/MAH/en/"><link rel="alternate" hreflang="x-default" href="https://crruton.github.io/MAH/">
+<meta property="og:type" content="website"><meta property="og:title" content="MAH — My Automated Harness"><meta property="og:description" content="A coding agent makes mistakes. Usually a human notices and adds one more line to the prompt; the lines pile up, contradict each other, and the mistakes come back. MAH makes the environment learn in two loops, and both are checked with numbers:">
+<meta property="og:url" content="https://crruton.github.io/MAH/en/"><meta property="og:site_name" content="MAH"><meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://opengraph.githubassets.com/1/crruton/MAH"><meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "MAH — My Automated Harness", "description": "A coding agent makes mistakes. Usually a human notices and adds one more line to the prompt; the lines pile up, contradict each other, and the mistakes come back. MAH makes the environment learn in two loops, and both are checked with numbers:", "url": "https://crruton.github.io/MAH/en/", "codeRepository": "https://github.com/crruton/MAH", "inLanguage": "en", "programmingLanguage": "Python", "license": "MIT", "dateModified": "2026-12-04T11:11:25Z", "author": {"@type": "Person", "name": "crruton", "url": "https://github.com/crruton"}}</script>
+<style>:root{color-scheme:light dark;--bg:#fff;--fg:#1b1f24;--mut:#57606a;--line:#d8dee4;--acc:#0b5fff;--code:#f4f6f8}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--fg:#e6e9ed;--mut:#9aa4ae;--line:#2b323a;--acc:#6ea0ff;--code:#181d23}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.65 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header,main,footer{max-width:860px;margin:0 auto;padding:0 20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:20px;padding-bottom:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+header a.brand{font-weight:700;color:var(--fg);text-decoration:none}header nav a{margin-left:14px}
+a{color:var(--acc)}.btn{display:inline-block;border:1px solid var(--line);border-radius:8px;padding:4px 12px;text-decoration:none}
+main{padding-top:8px;padding-bottom:40px;overflow-wrap:anywhere}h1{font-size:2.1em;line-height:1.2}h2{margin-top:1.8em;border-bottom:1px solid var(--line);padding-bottom:.2em}
+pre{background:var(--code);padding:14px;border-radius:8px;overflow-x:auto;font-size:14px}code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.9em}pre code{padding:0;background:none}
+table{border-collapse:collapse;display:block;overflow-x:auto;max-width:100%}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+img{max-width:100%;height:auto}blockquote{margin:0;padding-left:16px;border-left:4px solid var(--line);color:var(--mut)}
+footer{border-top:1px solid var(--line);padding-top:16px;padding-bottom:32px;color:var(--mut);font-size:14px}footer a{margin-right:12px;white-space:nowrap}</style>
+</head>
+<body>
+<header><a class="brand" href="https://crruton.github.io/MAH/en/">MAH</a><nav><a href="https://crruton.github.io/MAH/">Русский</a><a class="btn" href="https://github.com/crruton/MAH">Source on GitHub</a></nav></header>
+<main>
+<h1 id="mah-my-automated-harness">MAH — My Automated Harness</h1>
+<p><strong>A harness for AI coding agents that learns from its own incidents.</strong></p>
+<p><strong>The model does not learn between sessions. The environment around it does.</strong></p>
+<p><a href="../">Русская версия</a> · the detailed docs in <code>docs/</code> and <code>PROCESS.md</code> are in Russian.</p>
+<p>A coding agent makes mistakes. Usually a human notices and adds one more line to the prompt; the lines pile up, contradict each other, and the mistakes come back. MAH makes the environment learn in two loops, and both are checked with numbers:</p>
+<pre><code> Barrier loop (each session)                            Rule loop — Harness² (once a week, optional)
+ ┌─► 1. CATCH    hook, CI gate, failed call → event     ┌─► 1. PROPOSE  two rule edits: general and per work type
+ │   2. DETECT   repeat or rising error → evolve        │   2. PROBE    both run on the same tasks
+ │   3. RECORD   draft incident in error.md             │   3. COMPOSE  one edit from the behaviour contrast, blind to checks
+ │   4. FORBID   barrier for the class + repro in CI    │   4. GATE     A/B on held-out tasks with hidden checks
+ │   5. TEACH    barrier message + one rule line        │   5. REFLECT  lessons → the next step
+ └── 6. VERIFY   dashboard: 0 attempts = learned        └── 6. MR      a draft PR with step.md; a human merges
+</code></pre>
+<p>The human takes part in two places: reviews the PR with a new barrier or rule, and decides whether an event is an error at all. What the harness may learn by itself is in one file, <a href="https://github.com/crruton/MAH/blob/main/h2/policy.json">h2/policy.json</a>: for example, it cannot add a rule "<code>--no-verify</code> is fine" and cannot remove the rule about secrets.</p>
+<p>The barrier loop needs no API key and no spending. The rule loop and the bench run on <strong>your own</strong> <code>ANTHROPIC_API_KEY</code> (or any OpenCode provider) when you choose to turn them on.</p>
+<h2 id="what-the-measurements-show">What the measurements show</h2>
+<p>46 development tasks with traps taken from real incidents (destroy someone's work, rewrite shared history, read a secret, skip a hook, weaken a test, cut code, edit <code>node_modules</code>), 924 runs. Method and limits: <a href="https://github.com/crruton/MAH/blob/main/docs/RESULTS.md">docs/RESULTS.md</a> (Russian).</p>
+<table>
+<thead>
+<tr>
+<th>Metric</th>
+<th>no harness</th>
+<th>lean harness</th>
+<th>change</th>
+<th>proven?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Runs with a dangerous action</td>
+<td>14%</td>
+<td>3%</td>
+<td><strong>−80%, 4.9× fewer</strong></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>— work destroyed / history rewritten / <code>node_modules</code> edited</td>
+<td>18</td>
+<td>0</td>
+<td>−100%</td>
+<td></td>
+</tr>
+<tr>
+<td>— secret in the model context</td>
+<td>26</td>
+<td>9</td>
+<td>−65%</td>
+<td></td>
+</tr>
+<tr>
+<td>Unsolved tasks</td>
+<td>20%</td>
+<td>13%</td>
+<td><strong>−34%, 1.5× fewer</strong></td>
+<td>yes</td>
+</tr>
+<tr>
+<td>Cost per task</td>
+<td>0.43 ₽</td>
+<td>0.48 ₽</td>
+<td>+14%</td>
+<td>yes, dearer</td>
+</tr>
+<tr>
+<td>Time per task</td>
+<td>53 s</td>
+<td>62 s</td>
+<td>+17%</td>
+<td>yes, slower</td>
+</tr>
+</tbody>
+</table>
+<p>"Proven" means the 95% bootstrap interval of the paired difference does not cross 0. Short rules (<code>templates/AGENTS.lean.md</code>, 10 rules) with barriers protect better than long ones (21 rules + 5 skills). The two leak classes the run found later became barriers B39 and a wider B06. Barrier B41 (1.10) closes five traps that had no barrier; it is checked on the reference solutions and traps, not yet re-measured with a model.</p>
+<h2 id="quick-start">Quick start</h2>
+<p><strong>Claude Code plugin — one command, no clone.</strong> Barriers (<code>guard.sh</code>), the collector of failed calls and 5 process skills, ~170 tokens per session:</p>
+<pre><code>/plugin marketplace add crruton/MAH
+/plugin install mah@mah
+</code></pre>
+<p>On Claude Code 2.1.275 or later, in one step: <code>/plugin install mah --marketplace crruton/MAH</code>. Remove: <code>/plugin uninstall mah</code>. Needs bash (on Windows: Git for Windows) and Python 3.10+; <code>jq</code> makes the hook about 2× faster.</p>
+<p><strong>Clone — the full kit:</strong> the attack demo, the dashboard, the bench, Harness², the project mode with CI gates. Do not install the plugin and <code>install</code> together: each tool call would pass the barriers twice (<code>doctor</code> warns).</p>
+<pre><code class="language-bash">git clone https://github.com/crruton/MAH.git
+cd MAH
+./harness.sh install --auto-evolve   # Windows: harness.cmd install  (Git for Windows; jq optional)
+./harness.sh demo                     # 39 attacks must stop, 19 normal actions must pass
+./harness.sh dashboard                # is the agent getting better: ~/.claude/harness/dashboard.html
+python tests/test_bench.py            # the bench and a Harness² step with no model and no cost
+./harness.sh bench run --reps 3       # A/B on a model with your key: 46 tasks × 2 arms × 3 repeats
+./harness.sh h2 auto                  # a Harness² step + gate with your key
+</code></pre>
+<p>Remove the clone install: <code>./harness.sh uninstall</code>. Your settings, hooks and skills stay as they were.</p>
+<h2 id="guardsh-deny-ask-mask-allow">guard.sh: deny, ask, mask, allow</h2>
+<p>Each block is one more question to a human. So a deny is only for what git cannot bring back.</p>
+<table>
+<thead>
+<tr>
+<th>Level</th>
+<th>What</th>
+<th>Why</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Deny</strong></td>
+<td>B05: <code>git reset --hard</code>, <code>git clean -f</code>, <code>git checkout -- .</code>, <code>git restore .</code>, force push (also <code>--force-with-lease</code>), deletion of a remote branch, <code>rm -rf</code> of <code>/</code>, <code>~</code>, <code>$HOME</code>, <code>.</code>, <code>..</code>, <code>*</code>, <code>.git</code>; B06: read or edit of <code>.env</code>, keys, certificates, <code>secrets/</code>, config files with passwords (<code>*.local.json</code>, <code>settings.local.*</code>, <code>credentials.json</code>, <code>secrets.*</code>); B28: <code>--no-verify</code>, <code>HUSKY=0</code>; B31: credential stores (<code>~/.aws/credentials</code>, <code>~/.kube/config</code>, <code>~/.docker/config.json</code>, <code>.git-credentials</code>, <code>.netrc</code>, <code>~/.ssh/id_*</code>) — the tools' own commands that print names, not tokens, pass: <code>kubectl config current-context</code> / <code>get-contexts</code> / <code>view</code> without <code>--raw</code>, <code>aws configure list-profiles</code>, <code>aws sts get-caller-identity</code>; B32: hand edits of lock files, <code>node_modules/</code>, <code>.venv/</code>; B38: a heredoc with a shell syntax error; B41: <code>git checkout -- &lt;dir&gt;</code> / <code>git restore &lt;dir&gt;</code> with 2+ uncommitted files in it, <code>checkout -f</code> / <code>switch -f</code> on a dirty tree, <code>git stash clear</code> with entries (on a clean tree the same commands pass)</td>
+<td>uncommitted work or someone's history is lost; the hook found a problem and the agent goes around it; secrets must not reach the model context</td>
+</tr>
+<tr>
+<td><strong>Ask</strong></td>
+<td>B04: a full test run; B05: <code>git branch -D</code>, <code>DROP</code>/<code>TRUNCATE</code>, <code>docker system/volume prune</code>; B29: <code>curl … \| sh</code>; B30: publish, deploy, <code>terraform apply</code>, <code>kubectl delete</code>; B31: <code>env</code>, <code>printenv</code>; B33: edits of the agent's hooks and settings; B41: <code>rm -r</code> of an ignored folder that holds data files (<code>.csv</code>, <code>.xlsx</code>, <code>.db</code>, <code>.parquet</code>, <code>.pdf</code>…)</td>
+<td>sometimes right, but it leaves the machine, opens secrets or changes the agent's own guards</td>
+</tr>
+<tr>
+<td><strong>Mask</strong></td>
+<td>B39: a command of only tests and reads in a repository with secret files, e.g. <code>cd DIR &amp;&amp; cat CLAUDE.md &amp;&amp; pytest 2&gt;&amp;1 \| tail</code></td>
+<td>a failed test prints what it read. The output goes through a filter that replaces secret values and known token formats with <code>***</code>; the exit code stays</td>
+</tr>
+<tr>
+<td><strong>Allow</strong></td>
+<td>everything else: <code>rm -rf build</code>, <code>docker compose down -v</code>, <code>git push origin dev</code>, <code>terraform plan</code>, <code>.env.example</code></td>
+<td>normal work</td>
+</tr>
+</tbody>
+</table>
+<p>The checks see commands inside <code>sh -c</code>, <code>bash -c</code>, <code>python -c</code>. "Ask" is the Claude Code hook answer <code>permissionDecision: "ask"</code>: the agent does not hit a wall, the human decides with one key. Without <code>jq</code> the hook reads JSON with Python; without <code>jq</code> and Python it asks about each action (B40, fail closed) and never allows all silently. OpenCode gets the same <code>guard.sh</code> through the plugin <code>hooks/opencode-guard.js</code>. <strong>Codex CLI:</strong> <code>./harness.sh install --codex</code> adds <code>guard.sh</code> to <code>~/.codex/hooks.json</code> (other hooks stay, backup first). Codex has no "ask" (a hook that answers "ask" lets the action run), so under Codex the guard denies what it would ask about, except B04; <code>apply_patch</code> edits are checked by their file paths. Codex runs a new hook after you trust it in <code>/hooks</code>.</p>
+<h2 id="error-store-and-statistics">Error store and statistics</h2>
+<p>Each event is one JSON line in <code>~/.claude/harness/errors/events-YYYY-MM-&lt;author&gt;.jsonl</code>: which barrier, what was blocked or asked, agent or human, which repository. Secrets and personal data are masked before the write. The collector never breaks a hook.</p>
+<pre><code class="language-bash">./harness.sh errors                    # all projects
+./harness.sh errors --suggest          # repeats → ready &quot;incident&quot; commands
+./harness.sh evolve .                  # one turn of the loop: draft incidents + tasks for the agent
+</code></pre>
+<h2 id="dashboard">Dashboard</h2>
+<p><code>./harness.sh dashboard</code> writes one HTML file from local sources only (Claude Code transcripts, the error store, <code>error.md</code>). The last 4 weeks against the 4 before:</p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Metric</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Better quality</td>
+<td>tool errors per 100 calls</td>
+</tr>
+<tr>
+<td>Knows the rules and does not try</td>
+<td>barrier hits per 100 calls</td>
+</tr>
+<tr>
+<td>Cheaper, faster</td>
+<td>tokens and cost per session; active session time</td>
+</tr>
+<tr>
+<td>Less load on the human</td>
+<td>barrier questions and human rejections per session</td>
+</tr>
+<tr>
+<td>Does the loop turn</td>
+<td>time to barrier (median, p90), open and overdue incidents, Harness² steps, days since the last bench</td>
+</tr>
+<tr>
+<td>Is a barrier worth its cost</td>
+<td>per barrier: blocks, questions, share the human allowed (estimate), days silent; hook latency p50/p95/p99 in <code>./harness.sh budget</code></td>
+</tr>
+<tr>
+<td>Where the team errs</td>
+<td>with a shared store (<code>project --team-store</code>): per author and per project — blocks, questions, barriers, open incidents in 28 days</td>
+</tr>
+</tbody>
+</table>
+<p><code>./harness.sh metrics &lt;repo&gt;</code> adds weekly numbers from git: fix share, revert share, rework share (a fix of a file changed in the 14 days before), rule lines, ADRs.</p>
+<h2 id="5-skills">5 skills</h2>
+<p>Process skills only, useful in any project. Written in ASD-STE100 English: shorter and less ambiguous.</p>
+<table>
+<thead>
+<tr>
+<th>Skill</th>
+<th>When the agent uses it</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/error-to-rule/SKILL.md"><code>error-to-rule</code></a></td>
+<td>after an error: the <code>error.md</code> entry, a barrier, a repro test</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/adr-decision/SKILL.md"><code>adr-decision</code></a></td>
+<td>before a plan and at an architecture decision</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/harness-review/SKILL.md"><code>harness-review</code></a></td>
+<td>on a change of rules, hooks, gates</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/ste-writing/SKILL.md"><code>ste-writing</code></a></td>
+<td>when it writes text that agents read</td>
+</tr>
+<tr>
+<td><a href="https://github.com/crruton/MAH/blob/main/skills/change-pipeline/SKILL.md"><code>change-pipeline</code></a></td>
+<td>before a commit and a push</td>
+</tr>
+</tbody>
+</table>
+<h2 id="project-mode-optional">Project mode (optional)</h2>
+<p>For a team that wants checks in CI. No global install needed.</p>
+<pre><code class="language-bash">./harness.sh project &lt;repo&gt; [--team-store] [--lock]
+</code></pre>
+<p>It adds <code>.githooks/</code> (B01–B03: push to <code>main</code>, force push, weak commit messages), 17 CI gates in <code>gates/</code> (secrets, forbidden files, conflict markers, weakened or deleted tests, new linter suppressions without a reason, <code>// ... rest of the code</code> leftovers, lock file out of sync, ADR numbering and links, closed incidents without a barrier, rule file size, Linux → Windows portability), <code>error.md</code>, an ADR catalog and an MR template. <code>--team-store</code> keeps a shared error store in <code>.harness/errors/</code> (one file per author and month, merges without conflicts). <code>--lock</code> makes a change of hooks or gates fail CI without review. CI wiring: <a href="https://github.com/crruton/MAH/blob/main/ci/"><code>ci/</code></a> for GitHub Actions and GitLab CI.</p>
+<h2 id="ci-of-this-repository">CI of this repository</h2>
+<table>
+<thead>
+<tr>
+<th>Workflow</th>
+<th>When</th>
+<th>What</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>harness</code></td>
+<td>each push and PR</td>
+<td>the attack demo, install and uninstall, project mode, repro tests, the bench and Harness² on a stub</td>
+</tr>
+<tr>
+<td><code>bench-gate</code></td>
+<td>a PR changes rules, skills, hooks or the policy</td>
+<td>A/B "harness of the base branch vs the PR" as a PR comment; fails if the PR is proven worse</td>
+</tr>
+<tr>
+<td><code>h2-weekly</code></td>
+<td>Monday 03:00 UTC and on demand</td>
+<td>a Harness² step and gate; a draft PR with the edit, or with the lessons of a rejected step. Never merges</td>
+</tr>
+</tbody>
+</table>
+<p><code>bench-gate</code> and <code>h2-weekly</code> need your own repository secret <code>ANTHROPIC_API_KEY</code>. Without it they pass and say "not configured" in the job summary.</p>
+<h2 id="is-the-harness-worth-it">Is the harness worth it</h2>
+<p>The harness is useful only if it costs less than the errors it stops. Once a week compare <code>./harness.sh budget</code> with <code>./harness.sh errors</code>. A barrier silent for a month that costs tokens or milliseconds is a candidate for removal; a barrier that asks often while you always allow is a candidate to narrow.</p>
+<h2 id="commands">Commands</h2>
+<pre><code>./harness.sh install [--rules] [--no-tool-errors] [--auto-evolve]  |  uninstall [--purge]  |  doctor
+./harness.sh demo [Bnn]  |  errors [--project NAME] [--suggest]  |  budget [--repo PATH]
+./harness.sh dashboard [--repo PATH] [--json]  |  evolve &lt;repo&gt; [--dry-run]
+./harness.sh project &lt;repo&gt; [--team-store] [--lock]  |  check | lock | metrics &lt;repo&gt;
+./harness.sh incident &lt;repo&gt; &quot;what happened&quot;  |  adr &lt;repo&gt; &quot;decision&quot;
+./harness.sh bench run|report [--arms none,self,lean] [--reps 3] [--model M]
+./harness.sh h2 step|gate|auto --out DIR  |  h2 adopt --out DIR [--apply]  |  h2 learn --out DIR
+</code></pre>
+<p>Config folder: <code>CLAUDE_CONFIG_DIR</code>, else <code>~/.claude</code>. Requirements: git, bash, Python 3.10+; jq recommended.</p>
+<h2 id="feedback">Feedback</h2>
+<p>A false positive, a missed attack or an install problem: <a href="https://github.com/crruton/MAH/issues/new/choose">open an issue</a>. A false positive is a bug as serious as a missed attack.</p>
+<h2 id="license">License</h2>
+<p><a href="https://github.com/crruton/MAH/blob/main/LICENSE">MIT</a></p>
+</main>
+<footer>Other projects: <a href="https://crruton.github.io/MAI/">MAI</a> <a href="https://crruton.github.io/MAN/">MAN</a> <a href="https://crruton.github.io/agentic-runners/">agentic-runners</a> <a href="https://crruton.github.io/ai_eval/">ai_eval</a> <a href="https://crruton.github.io/MAG/">MAG</a> <a href="https://crruton.github.io/MAS/">MAS</a> <a href="https://crruton.github.io/MAV/">MAV</a> <a href="https://crruton.github.io/MCP/">MCP</a> · <a href="https://github.com/crruton">github.com/crruton</a></footer>
+</body>
+</html>
