@@ -24,7 +24,8 @@ const NAMES = {
 };
 
 // The PreToolUse payload of Claude Code, built from the arguments of either plugin API.
-export function payload(tool, args, session) {
+// Not exported: OpenCode 1.x discovers the plugin among the module's functions.
+function payload(tool, args, session) {
   const a = args || {};
   return {
     tool_name: NAMES[tool] || tool,
@@ -37,7 +38,7 @@ export function payload(tool, args, session) {
 }
 
 // Run guard.sh. Throw on deny and ask; return the changed command of B39 (secret mask) or undefined.
-export function runGuard(p) {
+function runGuard(p) {
   const r = spawnSync(process.env.HARNESS_BASH || "bash", [`${KIT}/hooks/guard.sh`], {
     input: JSON.stringify(p),
     encoding: "utf8",
