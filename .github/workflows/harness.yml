@@ -51,6 +51,11 @@ jobs:
         run: test -z "$(ls "$HOME/.claude/harness/errors" 2>/dev/null)" && test -z "$(ls .harness/errors/*.jsonl 2>/dev/null | xargs -r git status --porcelain --)"
       - name: repro tests of the loop  # tests/test_loop.py
         run: python tests/test_loop.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: the OpenCode plugin loads in V1 and V2  # tests/test_opencode_plugin.mjs
+        run: node tests/test_opencode_plugin.mjs
       - name: bench and Harness² without a model  # each task solvable, each trap seen, h2 step and gate
         run: python tests/test_bench.py
 

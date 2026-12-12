@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+- hooks/opencode-guard.js: one file, both OpenCode plugin APIs. V2 (OpenCode 2.x) loads a plugin through its default export's `setup(ctx)`, which registers `ctx.tool.hook("execute.before", …)`; V1 called `server()` and returned `"tool.execute.before"`. V2 keeps `server()`, so the bench arm and OpenCode 1.x keep working. V2 renames the bash tool to `shell` and applies `apply_patch` to file paths, so the tool ids now map to the names guard.sh knows (`shell` -> Bash, `apply_patch` -> Edit). The V1 file did not load at all in OpenCode 2.4.2: the plugin list stayed empty and no barrier fired. Repro: tests/test_opencode_plugin.mjs (a stub guard.sh; no kit, no jq, no OpenCode). Checked by hand in OpenCode 2.4.2: `git commit --no-verify` denied (B28), `.env` denied (B06), `curl ... | sh` asks, `git status` passes.
+
 ## [1.11.0] - 2026-12-04
 
 ### Added
