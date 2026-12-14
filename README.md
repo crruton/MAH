@@ -1,4 +1,4 @@
-# MAH — My Automated Harness
+# MAH - My Automated Harness
 
 **Харнес, который развивается сам.**
 
